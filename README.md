@@ -49,6 +49,8 @@ node --test test/*.test.js
 - `limits.test.js`：和手算得出的极限比
 - `presets.test.js`、`random.test.js`、`random-door.test.js`：把说“能过”的路线逐点重放，用另写的一套墙检查有没有穿过去
 - `units.test.js`：单位填错要提醒，真实尺寸不误报
+- `page.test.js`：不用浏览器跑一遍界面，换单位以后不留旧单位的文字
+- `stage.test.js`：自己挪的时候家具不出现场，开关的圆钮不出底座
 - `build.test.js`：`index.html` 和 `src/` 一致
 
 合并请求和推送到 `main` 时，GitHub 会自动跑一遍。

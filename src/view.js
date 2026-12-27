@@ -74,5 +74,11 @@
     }
     const lo = [1e9,1e9,1e9], hi = [-1e9,-1e9,-1e9]; for (const p of v.pts) for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i],p[i]); hi[i] = Math.max(hi[i],p[i]); } v.c = lo.map((q, i) => (q+hi[i])/2);
   }
-  root.View = View; root.Scene = { scene, hull };
+  // ---------- 自己挪的时候，家具不出画面 ----------
+  // 能挪的范围：现场的地面四周再放宽一点（要能碰到墙、看到变红），起步的位置总算在内。box 是家具占的 { lo, hi }
+  const SPARE = 200;
+  function room(pts, box) { return [0,1].map(i => [Math.min(box.lo[i], ...pts.map(p => p[i]-SPARE)), Math.max(box.hi[i], ...pts.map(p => p[i]+SPARE))]); }
+  // 出去了要往回挪多少。比范围还大就摆正中
+  function back(R, box) { return R.map(([a, b], i) => { const lo = box.lo[i], hi = box.hi[i]; return hi-lo >= b-a ? (a+b-lo-hi)/2 : lo < a ? a-lo : hi > b ? b-hi : 0; }); }
+  root.View = View; root.Scene = { scene, hull, room, back };
 })(typeof self !== 'undefined' ? self : globalThis);
