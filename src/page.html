@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<title>搬家计算器</title>
+<meta name="description" content="填家具和电梯、楼梯、门、走廊拐角的尺寸，自动判断大件家具能不能进、怎么进，并用三维动画演示。">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light;--bg:#fff;--ink:#10211e;--mut:#566762;--line:#d9e1de;--soft:#f1f5f3;--deep:#113a37;--hot:#c2410c;--ok:#7fe3bd;--mid:#ffd27a;--no:#ffa3b4;--wall:#b9c9c4;--pick:#fff}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0c1412;--ink:#eaf2ef;--mut:#9fb1ac;--line:#293833;--soft:#15201d;--hot:#ff9a73;--wall:#3a4d48;--pick:#31443e}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0c1412;--ink:#eaf2ef;--mut:#9fb1ac;--line:#293833;--soft:#15201d;--hot:#ff9a73;--wall:#3a4d48;--pick:#31443e}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "PingFang SC","HarmonyOS Sans SC","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif;overflow-x:clip}
+button,input{font:inherit;color:inherit}button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+button{min-height:44px;border-radius:12px;margin:0;line-height:1.4;border:1px solid var(--line);background:var(--bg);padding:6px 14px}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+:is(button,input,summary,canvas):focus-visible{outline:3px solid #ff7a45;outline-offset:2px}
+h1{font-size:17px;line-height:1.2;margin:0;font-weight:700}h1,#form span,#fill,#own,#play{white-space:nowrap}#mast{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}#top #fill{min-height:40px;padding:4px 14px;font-size:15px}h2{font-size:26px;line-height:1.25;margin:0 0 12px;font-weight:800}p{margin:0}
+[hidden]{display:none!important}
+.pad{padding-inline:max(16px,env(safe-area-inset-left))}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-block:12px}
+.seg{display:inline-flex;background:var(--soft);border-radius:12px;padding:3px}.seg button{border:0;background:none;min-height:40px;padding:4px 14px;border-radius:9px;color:var(--mut)}.seg button[aria-pressed=true]{background:var(--pick);color:var(--ink);font-weight:700;box-shadow:0 1px 3px #0003}
+/* 舞台 */
+#top{background:var(--deep);color:#f2f7f5;color-scheme:dark;padding-block:12px 18px}
+#vh{font-size:clamp(28px,8vw,38px);line-height:1.15;font-weight:800;letter-spacing:-.01em;text-wrap:balance}
+[data-k=ok] #vh{color:var(--ok)}[data-k=mid] #vh,[data-k=risk] #vh{color:var(--mid)}[data-k=no] #vh{color:var(--no)}
+#vp{margin-top:6px;color:#d3e4df;max-width:38em}
+#top button{background:#1b4c47;border-color:transparent;color:#f2f7f5}#top button[aria-pressed=true]{background:#f2f7f5;color:#113a37}
+#ways{display:flex;gap:8px;margin-top:16px}#ways:empty{display:none}#ways button{flex:1;text-align:left;line-height:1.3;padding:8px 14px;font-weight:700}#ways i{display:block;font-style:normal;font-weight:400;font-size:14px}
+i.ok,b.ok{color:var(--ok)}i.mid,b.mid,i.risk,b.risk{color:var(--mid)}i.no,b.no{color:var(--no)}#top [aria-pressed=true] :is(i,b){color:inherit}
+#path{display:flex;gap:6px;margin-top:8px;overflow-x:auto;scrollbar-width:none;padding:3px;margin-inline:-3px}#path button{flex:1 0 auto;min-width:84px;padding:7px 12px;line-height:1.25;font-size:14px}#path b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
+#stage{position:relative;height:clamp(300px,46vh,560px)}
+#cv{display:block;width:100%;height:100%;touch-action:pan-y;cursor:grab}
+#read{position:absolute;left:max(16px,env(safe-area-inset-left));top:14px;pointer-events:none;line-height:1.2;text-shadow:0 0 8px #113a37,0 0 8px #113a37}#gap{display:block;font-size:40px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.02em}#gap.bad{color:var(--no)}#read span{display:block;font-size:13px;color:#cfe1dc}
+#views{position:absolute;right:16px;bottom:8px;display:flex;gap:6px}#views button{white-space:nowrap;font-size:14px;padding:4px 12px}
+#ctl{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center}
+#top #play{background:#ff7a45;color:#2b0e02;font-weight:800;min-width:82px}
+input[type=range]{width:100%;height:44px;margin:0;accent-color:#ff7a45}
+#cap{min-height:3.2em;margin-top:8px}
+#hand{margin-top:8px}#poses{display:flex;gap:6px;flex-wrap:wrap}#turns label{display:grid;grid-template-columns:5.4em minmax(0,1fr);align-items:center;font-size:14px}
+/* 步骤 */
+section{padding-block:28px}
+#gauge{color:var(--mut);margin-bottom:10px}
+#steps{list-style:none;margin:0;padding:0;counter-reset:n}#steps li{counter-increment:n;border-top:1px solid var(--line)}#steps li:last-child{border-bottom:1px solid var(--line)}
+#steps button{display:grid;grid-template-columns:2em minmax(0,1fr);width:100%;text-align:left;border:0;border-radius:0;background:none;padding:12px 0}#steps button::before{content:counter(n);font-weight:800;color:var(--mut)}#steps [data-now] button::before{color:var(--hot)}#steps [data-now] button{font-weight:700}
+.act{display:flex;align-items:center;gap:12px;margin-top:14px;color:var(--mut);font-size:14px}#copyt{width:100%;height:180px;margin-top:10px;font:14px/1.5 inherit;border-radius:12px;border:1px solid var(--line);background:var(--soft);color:inherit;padding:10px}
+/* 表单 */
+#presets{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin-inline:-16px;padding:3px 16px}#presets button{flex:none;border-radius:99px}
+#shapes{margin-top:14px;display:flex}#shapes button{flex:1;padding-inline:4px}
+#fc{display:block;width:100%;height:190px;margin-top:6px}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.fields label>span:first-child{font-size:14px;color:var(--mut);display:block;line-height:1.4}
+.in{display:flex;align-items:center;border:1px solid var(--line);border-radius:12px;background:var(--bg);margin-top:3px}.in:focus-within{border-color:#ff7a45;box-shadow:0 0 0 2px #ff7a4540}.in:has([aria-invalid]){border-color:#e11d48}
+.in input{flex:1;width:100%;border:0;background:none;height:46px;padding:0 0 0 12px;font-size:18px;font-weight:600;font-variant-numeric:tabular-nums;outline:none;border-radius:12px}.in input::placeholder{font-weight:400;font-size:15px;color:var(--mut)}.in em{font-style:normal;color:var(--mut);font-size:13px;padding:0 10px 0 4px}
+details.more{margin-top:8px}summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px;list-style:none}summary::-webkit-details-marker{display:none}summary::after{content:"";width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px)}[open]>summary::after{transform:rotate(-135deg) translate(-3px,-3px)}.more summary{color:var(--mut);font-size:15px}
+.tip{font-size:14px;color:var(--mut);margin-top:10px}
+.opts{display:grid;gap:12px;margin-top:16px;border-top:1px solid var(--line);padding-top:14px}.opts>label{display:flex;justify-content:space-between;align-items:center;gap:16px}.opts .in{width:120px;flex:none}.opts small{display:block;color:var(--mut);font-size:14px}
+.sw{display:flex;align-items:center;gap:8px;cursor:pointer;min-height:44px}.sw input{position:absolute;opacity:0;width:1px;height:1px}.sw span{width:48px;height:28px;border-radius:99px;background:var(--line);position:relative;transition:background .15s}.sw span::after{content:"";position:absolute;width:22px;height:22px;border-radius:50%;background:#fff;left:3px;top:3px;box-shadow:0 1px 3px #0005;transition:left .15s}.sw input:checked+span{background:#0f766e}.sw input:checked+span::after{left:23px}.sw input:focus-visible+span{outline:3px solid #ff7a45;outline-offset:2px}.sw b{white-space:nowrap;font-weight:400;font-size:14px;color:var(--mut)}
+#gates{list-style:none;margin:0;padding:0}.gate{border-top:1px solid var(--line);padding-block:8px 20px}.gate.off{padding-bottom:8px}.gate.off .gn{color:var(--mut)}
+.gh{display:flex;justify-content:space-between;align-items:center;gap:12px}.gn{border:0;background:none;font-size:20px;font-weight:800;padding:0;height:44px;width:100%;border-radius:6px}
+.gb svg{display:block;width:100%;max-width:340px;margin:4px auto 14px;overflow:visible}
+svg .w{fill:var(--wall)}svg .st{stroke:var(--line);stroke-width:1}svg .d line{stroke:var(--mut);stroke-width:1}svg text{font-size:13px;fill:var(--ink);text-anchor:middle;paint-order:stroke;stroke:var(--bg);stroke-width:5px;font-variant-numeric:tabular-nums}svg .on line{stroke:#ff6a33;stroke-width:2.5}svg .on text{fill:var(--hot);font-weight:700}svg .ar *{stroke:#ff7a45;stroke-width:2;fill:none}
+.pick{margin:0 0 14px;font-size:14px;color:var(--mut)}.pick .seg{display:flex;margin-top:4px}.pick .seg button{flex:1;padding-inline:4px;font-size:15px}.tip+.pick{margin-top:14px}
+.del{border:0;background:none;color:var(--mut);padding:0;font-size:14px;text-decoration:underline;text-underline-offset:3px}
+#adds{display:flex;gap:8px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:14px}
+#info{background:var(--soft)}#info ul{margin:0 0 18px;padding-left:1.2em}#info li{margin-bottom:6px}#info h3{margin:0 0 6px;font-size:18px}
+#bar{position:fixed;inset:auto 0 0;z-index:5;background:var(--deep);color:#f2f7f5;padding:10px 16px calc(10px + env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:space-between;gap:12px;transition:transform .2s}#bar.hide{transform:translateY(110%);visibility:hidden}#bar b{display:block;font-size:17px;line-height:1.3}#bar span{font-size:13px;color:#cfe1dc}#bar[data-k=ok] b{color:var(--ok)}#bar[data-k=mid] b,#bar[data-k=risk] b{color:var(--mid)}#bar[data-k=no] b{color:var(--no)}#go{background:#ff7a45;color:#2b0e02;border:0;font-weight:800;flex:none}
+#end{height:84px;background:var(--soft)}
+@media(min-width:600px){.gb{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:20px}.gb svg{margin:0}.fields{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}}
+@media(min-width:1000px){#top #fill{display:none}body{height:100vh}main{display:grid;grid-template-columns:minmax(0,1fr) minmax(400px,480px);align-items:start}#left{position:sticky;top:0;height:100vh;overflow-y:auto;background:var(--deep)}#left section{background:var(--bg)}#right{border-left:1px solid var(--line)}#stage{height:max(320px,calc(100vh - 400px))}.pad{padding-inline:28px}#presets{flex-wrap:wrap;margin-inline:0;padding-inline:0}#bar,#end{display:none}.fields{grid-template-columns:repeat(2,minmax(0,1fr))}.gb{display:block}.gb svg{margin:4px auto 14px;max-width:300px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<main>
+<div id="left">
+<div id="top">
+<div class="pad" id="mast"><h1>搬家计算器</h1><button id="fill">填我的尺寸</button></div>
+<div class="pad" id="verdict" aria-live="polite"><p id="vh">正在算……</p><p id="vp">正在准备……</p><div id="ways"></div><div id="path"></div></div>
+<div id="stage"><canvas id="cv" tabindex="0" aria-label="搬运过程三维动画，左右拖动可以换角度"></canvas><div id="read"><b id="gap">–</b><span id="gapn"></span><span id="tall"></span></div><div id="views"><button data-v="iso" aria-pressed="true">立体</button><button data-v="top">俯视</button><button data-v="side">正面</button></div></div>
+<div class="pad"><div id="ctl"><button id="play">播放</button><input id="t" type="range" min="0" max="1000" value="0" aria-label="搬运进度"><button id="own" aria-pressed="false">自己挪</button></div>
+<p id="cap"></p>
+<div id="hand" hidden><div id="poses"><button data-p="1,0">正着放</button><button data-p="0,90">侧立</button><button data-p="1,90">竖起来</button></div><div id="turns"></div></div></div>
+</div>
+<section class="pad"><h2 id="how">怎么搬</h2><p id="gauge"></p><p id="stuck" hidden></p><ol id="steps"></ol><div class="act"><button id="copy">复制结果</button><span id="copyn" aria-live="polite">发给家里人或搬家师傅</span></div><textarea id="copyt" hidden readonly aria-label="结果文字"></textarea></section>
+</div>
+<div id="right">
+<header class="pad" id="form"><span>单位</span><div class="seg" id="units" role="group" aria-label="单位"></div></header>
+<section class="pad" id="furn" style="padding-top:8px"><h2>要搬的家具</h2><div id="presets" aria-label="常见家具，点一下填入例子"></div><div class="seg" id="shapes" role="group" aria-label="外形"></div><canvas id="fc" aria-hidden="true"></canvas><div id="size"></div><p class="tip" id="note"></p>
+<div class="opts"><label for="up" class="sw" style="justify-content:space-between"><b style="font-size:16px;color:var(--ink);white-space:normal">只能立着搬<small>冰箱、洗衣机、钢琴，倾斜不超过 45 度</small></b><input type="checkbox" id="up"><span style="flex:none"></span></label><label for="pack"><b style="font-weight:400">每边包装厚<small>裹毯子、纸板占掉的</small></b><span class="in"><input id="pack" inputmode="decimal" autocomplete="off"><em id="packu"></em></span></label></div></section>
+<section class="pad"><h2>路上要过的关</h2><p class="tip" style="margin:-6px 0 14px">现在填的是例子，换成你量的净尺寸。</p><ol id="gates"></ol><div id="adds"><button data-t="door">加一扇门</button><button data-t="corner">加一个拐角</button><button data-t="lift">加电梯</button><button data-t="stairs">加楼梯</button></div><p style="margin-top:16px"><button id="reset" class="del">全部恢复成例子</button></p></section>
+<section class="pad" id="info"><h2>这些结论有多准</h2><ul><li><b>说能过的：</b>整条路线一步步查过不碰墙、门框和顶。数字是全程最窄处每边还剩多少。</li><li><b>说可以确定过不去的：</b>家具最薄处都比门洞大，或者怎么转都放不进轿厢。</li><li><b>说没找到走法的：</b>电脑按大约 5 厘米、几度一格去试，没有试出来。很接近的时候，有经验的师傅也许还有办法。</li><li><b>剩不到 2 厘米的：</b>当成没把握。量尺、门套和沙发鼓包都可能吃掉它。</li></ul>
+<h3>没有算进去的</h3><ul><li>弧形楼梯、扇形踏步，和从楼梯扶手上方翻过去的搬法。</li><li>床垫能弯、海绵能压，这里都当硬的算。</li><li>重量、要几个人抬，以及电梯限重。</li><li>L 形和弧形按从地到顶都是实心算，结果偏保守。</li><li>过门和拐角时，只试了转身和一头抬高，没试往旁边倒着过。</li></ul><p class="tip">计算都在这台设备上完成，填的尺寸不会上传。</p></section>
+<div id="end"></div>
+</div>
+</main>
+<div id="bar" class="hide"><div><b id="barh"></b><span id="barp"></span></div><button id="go">看走法</button></div>
+<noscript><p style="padding:16px"><b>这里不能运行计算。请把文件存下来，用手机或电脑的浏览器打开。</b></p></noscript>
+<script id="core">/*CORE*/</script>
+<script id="wk" type="text/plain">/*WORKER*/</script>
+<script>/*VIEW*/</script>
+<script>/*APP*/</script>
+</body></html>

@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<title>搬家计算器</title>
+<meta name="description" content="填家具和电梯、楼梯、门、走廊拐角的尺寸，自动判断大件家具能不能进、怎么进，并用三维动画演示。">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light;--bg:#fff;--ink:#10211e;--mut:#566762;--line:#d9e1de;--soft:#f1f5f3;--deep:#113a37;--hot:#c2410c;--ok:#7fe3bd;--mid:#ffd27a;--no:#ffa3b4;--wall:#b9c9c4;--pick:#fff}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0c1412;--ink:#eaf2ef;--mut:#9fb1ac;--line:#293833;--soft:#15201d;--hot:#ff9a73;--wall:#3a4d48;--pick:#31443e}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0c1412;--ink:#eaf2ef;--mut:#9fb1ac;--line:#293833;--soft:#15201d;--hot:#ff9a73;--wall:#3a4d48;--pick:#31443e}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "PingFang SC","HarmonyOS Sans SC","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif;overflow-x:clip}
+button,input{font:inherit;color:inherit}button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+button{min-height:44px;border-radius:12px;margin:0;line-height:1.4;border:1px solid var(--line);background:var(--bg);padding:6px 14px}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+:is(button,input,summary,canvas):focus-visible{outline:3px solid #ff7a45;outline-offset:2px}
+h1{font-size:17px;line-height:1.2;margin:0;font-weight:700}h1,#form span,#fill,#own,#play{white-space:nowrap}#mast{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}#top #fill{min-height:40px;padding:4px 14px;font-size:15px}h2{font-size:26px;line-height:1.25;margin:0 0 12px;font-weight:800}p{margin:0}
+[hidden]{display:none!important}
+.pad{padding-inline:max(16px,env(safe-area-inset-left))}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-block:12px}
+.seg{display:inline-flex;background:var(--soft);border-radius:12px;padding:3px}.seg button{border:0;background:none;min-height:40px;padding:4px 14px;border-radius:9px;color:var(--mut)}.seg button[aria-pressed=true]{background:var(--pick);color:var(--ink);font-weight:700;box-shadow:0 1px 3px #0003}
+/* 舞台 */
+#top{background:var(--deep);color:#f2f7f5;color-scheme:dark;padding-block:12px 18px}
+#vh{font-size:clamp(28px,8vw,38px);line-height:1.15;font-weight:800;letter-spacing:-.01em;text-wrap:balance}
+[data-k=ok] #vh{color:var(--ok)}[data-k=mid] #vh,[data-k=risk] #vh{color:var(--mid)}[data-k=no] #vh{color:var(--no)}
+#vp{margin-top:6px;color:#d3e4df;max-width:38em}
+#top button{background:#1b4c47;border-color:transparent;color:#f2f7f5}#top button[aria-pressed=true]{background:#f2f7f5;color:#113a37}
+#ways{display:flex;gap:8px;margin-top:16px}#ways:empty{display:none}#ways button{flex:1;text-align:left;line-height:1.3;padding:8px 14px;font-weight:700}#ways i{display:block;font-style:normal;font-weight:400;font-size:14px}
+i.ok,b.ok{color:var(--ok)}i.mid,b.mid,i.risk,b.risk{color:var(--mid)}i.no,b.no{color:var(--no)}#top [aria-pressed=true] :is(i,b){color:inherit}
+#path{display:flex;gap:6px;margin-top:8px;overflow-x:auto;scrollbar-width:none;padding:3px;margin-inline:-3px}#path button{flex:1 0 auto;min-width:84px;padding:7px 12px;line-height:1.25;font-size:14px}#path b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
+#stage{position:relative;height:clamp(300px,46vh,560px)}
+#cv{display:block;width:100%;height:100%;touch-action:pan-y;cursor:grab}
+#read{position:absolute;left:max(16px,env(safe-area-inset-left));top:14px;pointer-events:none;line-height:1.2;text-shadow:0 0 8px #113a37,0 0 8px #113a37}#gap{display:block;font-size:40px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.02em}#gap.bad{color:var(--no)}#read span{display:block;font-size:13px;color:#cfe1dc}
+#views{position:absolute;right:16px;bottom:8px;display:flex;gap:6px}#views button{white-space:nowrap;font-size:14px;padding:4px 12px}
+#ctl{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center}
+#top #play{background:#ff7a45;color:#2b0e02;font-weight:800;min-width:82px}
+input[type=range]{width:100%;height:44px;margin:0;accent-color:#ff7a45}
+#cap{min-height:3.2em;margin-top:8px}
+#hand{margin-top:8px}#poses{display:flex;gap:6px;flex-wrap:wrap}#turns label{display:grid;grid-template-columns:5.4em minmax(0,1fr);align-items:center;font-size:14px}
+/* 步骤 */
+section{padding-block:28px}
+#gauge{color:var(--mut);margin-bottom:10px}
+#steps{list-style:none;margin:0;padding:0;counter-reset:n}#steps li{counter-increment:n;border-top:1px solid var(--line)}#steps li:last-child{border-bottom:1px solid var(--line)}
+#steps button{display:grid;grid-template-columns:2em minmax(0,1fr);width:100%;text-align:left;border:0;border-radius:0;background:none;padding:12px 0}#steps button::before{content:counter(n);font-weight:800;color:var(--mut)}#steps [data-now] button::before{color:var(--hot)}#steps [data-now] button{font-weight:700}
+.act{display:flex;align-items:center;gap:12px;margin-top:14px;color:var(--mut);font-size:14px}#copyt{width:100%;height:180px;margin-top:10px;font:14px/1.5 inherit;border-radius:12px;border:1px solid var(--line);background:var(--soft);color:inherit;padding:10px}
+/* 表单 */
+#presets{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin-inline:-16px;padding:3px 16px}#presets button{flex:none;border-radius:99px}
+#shapes{margin-top:14px;display:flex}#shapes button{flex:1;padding-inline:4px}
+#fc{display:block;width:100%;height:190px;margin-top:6px}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.fields label>span:first-child{font-size:14px;color:var(--mut);display:block;line-height:1.4}
+.in{display:flex;align-items:center;border:1px solid var(--line);border-radius:12px;background:var(--bg);margin-top:3px}.in:focus-within{border-color:#ff7a45;box-shadow:0 0 0 2px #ff7a4540}.in:has([aria-invalid]){border-color:#e11d48}
+.in input{flex:1;width:100%;border:0;background:none;height:46px;padding:0 0 0 12px;font-size:18px;font-weight:600;font-variant-numeric:tabular-nums;outline:none;border-radius:12px}.in input::placeholder{font-weight:400;font-size:15px;color:var(--mut)}.in em{font-style:normal;color:var(--mut);font-size:13px;padding:0 10px 0 4px}
+details.more{margin-top:8px}summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px;list-style:none}summary::-webkit-details-marker{display:none}summary::after{content:"";width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px)}[open]>summary::after{transform:rotate(-135deg) translate(-3px,-3px)}.more summary{color:var(--mut);font-size:15px}
+.tip{font-size:14px;color:var(--mut);margin-top:10px}
+.opts{display:grid;gap:12px;margin-top:16px;border-top:1px solid var(--line);padding-top:14px}.opts>label{display:flex;justify-content:space-between;align-items:center;gap:16px}.opts .in{width:120px;flex:none}.opts small{display:block;color:var(--mut);font-size:14px}
+.sw{display:flex;align-items:center;gap:8px;cursor:pointer;min-height:44px}.sw input{position:absolute;opacity:0;width:1px;height:1px}.sw span{width:48px;height:28px;border-radius:99px;background:var(--line);position:relative;transition:background .15s}.sw span::after{content:"";position:absolute;width:22px;height:22px;border-radius:50%;background:#fff;left:3px;top:3px;box-shadow:0 1px 3px #0005;transition:left .15s}.sw input:checked+span{background:#0f766e}.sw input:checked+span::after{left:23px}.sw input:focus-visible+span{outline:3px solid #ff7a45;outline-offset:2px}.sw b{white-space:nowrap;font-weight:400;font-size:14px;color:var(--mut)}
+#gates{list-style:none;margin:0;padding:0}.gate{border-top:1px solid var(--line);padding-block:8px 20px}.gate.off{padding-bottom:8px}.gate.off .gn{color:var(--mut)}
+.gh{display:flex;justify-content:space-between;align-items:center;gap:12px}.gn{border:0;background:none;font-size:20px;font-weight:800;padding:0;height:44px;width:100%;border-radius:6px}
+.gb svg{display:block;width:100%;max-width:340px;margin:4px auto 14px;overflow:visible}
+svg .w{fill:var(--wall)}svg .st{stroke:var(--line);stroke-width:1}svg .d line{stroke:var(--mut);stroke-width:1}svg text{font-size:13px;fill:var(--ink);text-anchor:middle;paint-order:stroke;stroke:var(--bg);stroke-width:5px;font-variant-numeric:tabular-nums}svg .on line{stroke:#ff6a33;stroke-width:2.5}svg .on text{fill:var(--hot);font-weight:700}svg .ar *{stroke:#ff7a45;stroke-width:2;fill:none}
+.pick{margin:0 0 14px;font-size:14px;color:var(--mut)}.pick .seg{display:flex;margin-top:4px}.pick .seg button{flex:1;padding-inline:4px;font-size:15px}.tip+.pick{margin-top:14px}
+.del{border:0;background:none;color:var(--mut);padding:0;font-size:14px;text-decoration:underline;text-underline-offset:3px}
+#adds{display:flex;gap:8px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:14px}
+#info{background:var(--soft)}#info ul{margin:0 0 18px;padding-left:1.2em}#info li{margin-bottom:6px}#info h3{margin:0 0 6px;font-size:18px}
+#bar{position:fixed;inset:auto 0 0;z-index:5;background:var(--deep);color:#f2f7f5;padding:10px 16px calc(10px + env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:space-between;gap:12px;transition:transform .2s}#bar.hide{transform:translateY(110%);visibility:hidden}#bar b{display:block;font-size:17px;line-height:1.3}#bar span{font-size:13px;color:#cfe1dc}#bar[data-k=ok] b{color:var(--ok)}#bar[data-k=mid] b,#bar[data-k=risk] b{color:var(--mid)}#bar[data-k=no] b{color:var(--no)}#go{background:#ff7a45;color:#2b0e02;border:0;font-weight:800;flex:none}
+#end{height:84px;background:var(--soft)}
+@media(min-width:600px){.gb{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:20px}.gb svg{margin:0}.fields{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}}
+@media(min-width:1000px){#top #fill{display:none}body{height:100vh}main{display:grid;grid-template-columns:minmax(0,1fr) minmax(400px,480px);align-items:start}#left{position:sticky;top:0;height:100vh;overflow-y:auto;background:var(--deep)}#left section{background:var(--bg)}#right{border-left:1px solid var(--line)}#stage{height:max(320px,calc(100vh - 400px))}.pad{padding-inline:28px}#presets{flex-wrap:wrap;margin-inline:0;padding-inline:0}#bar,#end{display:none}.fields{grid-template-columns:repeat(2,minmax(0,1fr))}.gb{display:block}.gb svg{margin:4px auto 14px;max-width:300px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<main>
+<div id="left">
+<div id="top">
+<div class="pad" id="mast"><h1>搬家计算器</h1><button id="fill">填我的尺寸</button></div>
+<div class="pad" id="verdict" aria-live="polite"><p id="vh">正在算……</p><p id="vp">正在准备……</p><div id="ways"></div><div id="path"></div></div>
+<div id="stage"><canvas id="cv" tabindex="0" aria-label="搬运过程三维动画，左右拖动可以换角度"></canvas><div id="read"><b id="gap">–</b><span id="gapn"></span><span id="tall"></span></div><div id="views"><button data-v="iso" aria-pressed="true">立体</button><button data-v="top">俯视</button><button data-v="side">正面</button></div></div>
+<div class="pad"><div id="ctl"><button id="play">播放</button><input id="t" type="range" min="0" max="1000" value="0" aria-label="搬运进度"><button id="own" aria-pressed="false">自己挪</button></div>
+<p id="cap"></p>
+<div id="hand" hidden><div id="poses"><button data-p="1,0">正着放</button><button data-p="0,90">侧立</button><button data-p="1,90">竖起来</button></div><div id="turns"></div></div></div>
+</div>
+<section class="pad"><h2 id="how">怎么搬</h2><p id="gauge"></p><p id="stuck" hidden></p><ol id="steps"></ol><div class="act"><button id="copy">复制结果</button><span id="copyn" aria-live="polite">发给家里人或搬家师傅</span></div><textarea id="copyt" hidden readonly aria-label="结果文字"></textarea></section>
+</div>
+<div id="right">
+<header class="pad" id="form"><span>单位</span><div class="seg" id="units" role="group" aria-label="单位"></div></header>
+<section class="pad" id="furn" style="padding-top:8px"><h2>要搬的家具</h2><div id="presets" aria-label="常见家具，点一下填入例子"></div><div class="seg" id="shapes" role="group" aria-label="外形"></div><canvas id="fc" aria-hidden="true"></canvas><div id="size"></div><p class="tip" id="note"></p>
+<div class="opts"><label for="up" class="sw" style="justify-content:space-between"><b style="font-size:16px;color:var(--ink);white-space:normal">只能立着搬<small>冰箱、洗衣机、钢琴，倾斜不超过 45 度</small></b><input type="checkbox" id="up"><span style="flex:none"></span></label><label for="pack"><b style="font-weight:400">每边包装厚<small>裹毯子、纸板占掉的</small></b><span class="in"><input id="pack" inputmode="decimal" autocomplete="off"><em id="packu"></em></span></label></div></section>
+<section class="pad"><h2>路上要过的关</h2><p class="tip" style="margin:-6px 0 14px">现在填的是例子，换成你量的净尺寸。</p><ol id="gates"></ol><div id="adds"><button data-t="door">加一扇门</button><button data-t="corner">加一个拐角</button><button data-t="lift">加电梯</button><button data-t="stairs">加楼梯</button></div><p style="margin-top:16px"><button id="reset" class="del">全部恢复成例子</button></p></section>
+<section class="pad" id="info"><h2>这些结论有多准</h2><ul><li><b>说能过的：</b>整条路线一步步查过不碰墙、门框和顶。数字是全程最窄处每边还剩多少。</li><li><b>说可以确定过不去的：</b>家具最薄处都比门洞大，或者怎么转都放不进轿厢。</li><li><b>说没找到走法的：</b>电脑按大约 5 厘米、几度一格去试，没有试出来。很接近的时候，有经验的师傅也许还有办法。</li><li><b>剩不到 2 厘米的：</b>当成没把握。量尺、门套和沙发鼓包都可能吃掉它。</li></ul>
+<h3>没有算进去的</h3><ul><li>弧形楼梯、扇形踏步，和从楼梯扶手上方翻过去的搬法。</li><li>床垫能弯、海绵能压，这里都当硬的算。</li><li>重量、要几个人抬，以及电梯限重。</li><li>L 形和弧形按从地到顶都是实心算，结果偏保守。</li><li>过门和拐角时，只试了转身和一头抬高，没试往旁边倒着过。</li></ul><p class="tip">计算都在这台设备上完成，填的尺寸不会上传。</p></section>
+<div id="end"></div>
+</div>
+</main>
+<div id="bar" class="hide"><div><b id="barh"></b><span id="barp"></span></div><button id="go">看走法</button></div>
+<noscript><p style="padding:16px"><b>这里不能运行计算。请把文件存下来，用手机或电脑的浏览器打开。</b></p></noscript>
+<script id="core">
+// 通用搬家计算器：几何和路径搜索。单位 mm、度。网页、后台线程和核对脚本共用这一份。
+// 家具坐标：x 长、y 深、z 高，原点在外框中心。现场坐标：z 朝上。
+(function (root) {
+  const D = Math.PI / 180, F = 9000, CAP = 80;
+
+  // ---------- 家具：若干凸块拼成 ----------
+  function hull(p) {
+    p = p.map(q => [Math.round(q[0]*1e4)/1e4, Math.round(q[1]*1e4)/1e4]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const half = ps => { const o = []; for (const q of ps) { while (o.length > 1) { const a = o[o.length-2], b = o[o.length-1]; if ((b[0]-a[0])*(q[1]-a[1]) - (b[1]-a[1])*(q[0]-a[0]) <= 1e-6) o.pop(); else break; } o.push(q); } o.pop(); return o; };
+    const r = half(p).concat(half(p.slice().reverse())); return r.length > 2 ? r : p;
+  }
+  // 俯视轮廓（逆时针凸多边形）从 z0 拉高到 z1
+  function prism(poly, z0, z1) {
+    poly = hull(poly); const n = poly.length, v = [], E = [], fc = [];
+    for (const z of [z0, z1]) for (const q of poly) v.push([q[0], q[1], z]);
+    for (let i = 0; i < n; i++) { const j = (i+1)%n; E.push(i, j, i+n, j+n, i, i+n); fc.push([i, j, j+n, i+n]); }
+    fc.push([...Array(n).keys()].reverse(), [...Array(n).keys()].map(i => i+n));
+    return { v, E, fc };
+  }
+  const rect = (a, b, c, d) => [[a,b],[c,b],[c,d],[a,d]];
+  function arcAngle(L, P, w) { // 弧形沙发：外弧弦长 L、总进深 P、座深 w，求半张角
+    let lo = .05, hi = Math.PI/2; const dep = a => { const R = L/2/Math.sin(a); return R-(R-w)*Math.cos(a); };
+    if (dep(hi) <= P) return hi; for (let i = 0; i < 50; i++) { const m = (lo+hi)/2; dep(m) < P ? lo = m : hi = m; } return lo;
+  }
+  function furniture(type, s) {
+    const X = s.L/2, Y = (type === 'round' ? s.L : s.W)/2, Z = s.H/2, P = [];
+    let sym = false;
+    if (type === 'box') { P.push(prism(rect(-X,-Y,X,Y), -Z, Z)); sym = true; }
+    if (type === 'round') { const c = []; for (let i = 0; i < 20; i++) { const a = i*18*D, r = X/Math.cos(9*D); c.push([Math.cos(a)*r, Math.sin(a)*r]); } P.push(prism(c, -Z, Z)); sym = true; }
+    if (type === 'sofa') { // 靠背在 +y 一侧
+      const aw = s.ah > s.sh ? s.aw : 0;
+      P.push(prism(rect(-X,-Y,X,Y), -Z, -Z+s.sh), prism(rect(-X,Y-s.bd,X,Y), -Z+s.sh, Z));
+      if (aw) for (const [a, b] of [[-X,-X+aw],[X-aw,X]]) P.push(prism(rect(a,-Y,b,Y-s.bd), -Z+s.sh, -Z+s.ah));
+    }
+    if (type === 'lsofa') { P.push(prism(rect(-X,Y-s.sd,X,Y), -Z, Z), prism(rect(-X,-Y,-X+s.cw,Y-s.sd), -Z, Z)); } // 贵妃位朝 -y 伸出
+    if (type === 'curve') {
+      const a = arcAngle(s.L, s.W, s.sd), R = s.L/2/Math.sin(a), r = Math.max(1, R-s.sd), n = 7, q = [];
+      for (let i = 0; i <= n; i++) { const t = -a+2*a*i/n; q.push([Math.sin(t), Math.cos(t)]); }
+      const k = 1/Math.cos(a/n), off = R-Y; // 外弧用外切折线，算大不算小
+      for (let i = 0; i < n; i++) { const A = q[i], B = q[i+1], m = [(A[0]+B[0])/2, (A[1]+B[1])/2], ml = Math.hypot(...m), M = [m[0]/ml*R, m[1]/ml*R];
+        P.push(prism([[A[0]*r*Math.cos(a/n), A[1]*r*Math.cos(a/n)-off], [B[0]*r*Math.cos(a/n), B[1]*r*Math.cos(a/n)-off], [B[0]*R, B[1]*R-off], [M[0]+(B[0]-A[0])/4*k, M[1]+(B[1]-A[1])/4*k-off], [M[0]-(B[0]-A[0])/4*k, M[1]-(B[1]-A[1])/4*k-off], [A[0]*R, A[1]*R-off]], -Z, Z)); }
+      let y0 = 1e9, y1 = -1e9; for (const p of P) for (const v of p.v) { y0 = Math.min(y0, v[1]); y1 = Math.max(y1, v[1]); }
+      for (const p of P) for (const v of p.v) v[1] = (v[1]-(y0+y1)/2)*s.W/(y1-y0); // 外框和填的尺寸对齐
+    }
+    return body(P, sym);
+  }
+  function body(parts, sym) {
+    const b = { parts, sym, n: 0, lo: [1e9,1e9,1e9], hi: [-1e9,-1e9,-1e9], pan: [], E: [], off: [] };
+    for (const p of parts) { b.off.push(b.n); for (const q of p.v) for (let i = 0; i < 3; i++) { b.lo[i] = Math.min(b.lo[i], q[i]); b.hi[i] = Math.max(b.hi[i], q[i]); } for (const e of p.E) b.E.push(e+b.n); b.n += p.v.length; }
+    // 把原点挪到外框正中
+    const m = [0,1,2].map(i => (b.lo[i]+b.hi[i])/2); for (const p of parts) for (const q of p.v) for (let i = 0; i < 3; i++) q[i] -= m[i];
+    b.size = [0,1,2].map(i => b.hi[i]-b.lo[i]); b.R = 0;
+    for (const p of parts) for (const q of p.v) b.R = Math.max(b.R, Math.hypot(...q));
+    // 三种“板面”坐标：k 是横着的厚度方向。u,v 在板面内，w 是厚度
+    for (let k = 0; k < 3; k++) { const u = [], v = [], w = []; for (const p of parts) for (const q of p.v) { if (k === 1) { u.push(q[0]); v.push(q[2]); w.push(q[1]); } else if (k === 0) { u.push(q[1]); v.push(q[2]); w.push(-q[0]); } else { u.push(q[0]); v.push(q[1]); w.push(-q[2]); } } b.pan.push({ u, v, w }); }
+    b.X = new Float64Array(b.n); b.Y = new Float64Array(b.n); b.Z = new Float64Array(b.n);
+    return b;
+  }
+  // 姿态：phi 板面内转（一头抬高），rho 板面往后倒，psi 水平转向
+  function rot(b, k, ph, rh, ps) {
+    const cp = Math.cos(ph*D), sp = Math.sin(ph*D), cr = Math.cos(rh*D), sr = Math.sin(rh*D), cs = Math.cos(ps*D), ss = Math.sin(ps*D), { u, v, w } = b.pan[k];
+    let mz = 1e9, x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z1 = -1e9;
+    for (let i = 0; i < b.n; i++) {
+      const a = u[i]*cp-v[i]*sp, c = u[i]*sp+v[i]*cp, z = c*cr-w[i]*sr, h = w[i]*cr+c*sr, X = a*cs-h*ss, Y = a*ss+h*cs;
+      b.X[i] = X; b.Y[i] = Y; b.Z[i] = z; if (z < mz) mz = z; if (z > z1) z1 = z; if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y;
+    }
+    for (let i = 0; i < b.n; i++) b.Z[i] -= mz;
+    b.x0 = x0; b.x1 = x1; b.y0 = y0; b.y1 = y1; b.h = z1-mz; b.mz = mz;
+  }
+  function matrix(k, ph, rh, ps) { // 返回家具 x、y、z 轴在现场里的方向
+    const cp = Math.cos(ph*D), sp = Math.sin(ph*D), cr = Math.cos(rh*D), sr = Math.sin(rh*D), cs = Math.cos(ps*D), ss = Math.sin(ps*D);
+    const U = [cp*cs-sp*sr*ss, cp*ss+sp*sr*cs, sp*cr], V = [-sp*cs-cp*sr*ss, -sp*ss+cp*sr*cs, cp*cr], W = [-cr*ss, cr*cs, -sr], N = W.map(a => -a);
+    return k === 1 ? [U, W, V] : k === 0 ? [N, U, V] : [U, V, N];
+  }
+
+  // ---------- 现场 ----------
+  function lift(s) { return { mode: 0, cd: s.cd, cw: s.cw, ch: s.ch, dw: s.dw, dh: s.dh, dl: s.off == null ? (s.cw-s.dw)/2 : s.off, wt: s.wt || 150, hall: s.hall || 5000, hh: 2700 }; }
+  // 楼梯：左边下段上来，在平台转 180 度，进右边上段。梯井当实墙
+  function stairs(s) { const { fw, ld, lw, cl, cf } = s, run = 2700; return { mode: 1, fw, ld, lw, cl, cf, slope: s.rise/s.going, run, mid: lw/2, box: [0, lw, 0, ld+run], obs: [[-F,-F,0,F],[lw,-F,F,F],[-F,-F,F,0],[fw,ld,lw-fw,F]] }; }
+  // 直角拐弯：从下面走上来（净宽 a），右转进另一条（净宽 b）
+  function corner(s, reach) { const { a, b, ch } = s, m = reach+500; return { mode: 2, kind: 'corner', a, b, ch, box: [0, a+m, -m, b], obs: [[-F,-F,0,F],[-F,b,F,F],[a,-F,F,0]] }; }
+  // 门：y<-wt 是门外，y>0 是门里。门外、门里都可以有正对的墙，门里也可以是窄过道
+  function door(s, reach) {
+    const { dw, dh, ch } = s, wt = s.wt || 200, m = reach+400, D0 = s.D > 0 ? s.D : 0, A = s.in === 'wall' ? s.A : 0, hw = s.in === 'hall' ? s.hw : 0, hl = hw ? (s.hl == null ? (hw-dw)/2 : s.hl) : 0;
+    const O = [[-F,-wt,0,0],[dw,-wt,F,0]]; if (D0) O.push([-F,-F,F,-wt-D0]); if (A) O.push([-F,A,F,F]); if (hw) O.push([-F,0,-hl,F],[hw-hl,0,F,F]);
+    return { mode: 2, kind: 'door', dw, dh, ch, wt, D: D0, A, hw, hl, box: [Math.min(dw/2-m, -200), Math.max(dw/2+m, dw+200), -wt-(D0 ? Math.min(D0,m) : m), A ? Math.min(A,m) : m], obs: O };
+  }
+  const env = (type, s, b) => type === 'lift' ? lift(s) : type === 'stairs' ? stairs(s) : type === 'corner' ? corner(s, 2*b.R) : door(s, 2*b.R);
+
+  // ---------- 电梯：任意倾斜，落地搬 ----------
+  let LO = 0, HI = 0;
+  function liftFree(b, e, xc, c) { // 此姿态下左右位置的可行区间
+    const w0 = -e.wt-c, w1 = c, tc = c > 0 ? c : 2*c, top = e.dh-tc, dl = e.dl+c, dr = e.dl+e.dw-c, X = b.X, Y = b.Y, Z = b.Z, E = b.E; let lo = -3000, hi = 6000;
+    if (xc+b.x1 > e.cd-c || xc+b.x0 < -e.wt-e.hall+(e.hall < 4999 ? c : 0)) return false;
+    for (let i = 0; i < b.n; i++) {
+      const x = xc+X[i], y = Y[i], z = Z[i]; let l, h;
+      if (x > w1) { if (z > e.ch-tc) return false; l = c-y; h = e.cw-c-y; }
+      else if (x >= w0) { if (z > top) return false; l = dl-y; h = dr-y; }
+      else { if (z > e.hh) return false; continue; }
+      if (l > lo) lo = l; if (h < hi) hi = h;
+    }
+    if (lo > hi) return false;
+    if (xc+b.x0 < w1) for (let k = 0; k < E.length; k += 2) {
+      const i = E[k], j = E[k+1], xa = xc+X[i], xb = xc+X[j];
+      for (let q = 0; q < 2; q++) { const p = q ? w1 : w0;
+        if ((xa-p)*(xb-p) < 0) { const f = (p-xa)/(xb-xa), y = Y[i]+f*(Y[j]-Y[i]), z = Z[i]+f*(Z[j]-Z[i]); if (z > top) return false; if (dl-y > lo) lo = dl-y; if (dr-y < hi) hi = dr-y; } }
+    }
+    LO = lo; HI = hi; return lo <= hi;
+  }
+  class Vec { constructor(w, T = Float32Array) { this.w = w; this.T = T; this.a = new T(w*16384); this.n = 0; } grow() { const b = new this.T(this.a.length*2); b.set(this.a); this.a = b; } }
+  // ph、rh：允许的角度清单；wrap 表示首尾相接。从轿厢里往外搜，找到就把路线倒过来
+  function searchLift(b, k, e, c, ph, rh, pw, dt, dx, may) {
+    const NA = Math.round(360/dt), NP = ph.length, NR = rh.length, X0 = -e.wt-Math.min(e.hall, 2*b.R+200), NX = Math.floor((e.cd-X0)/dx)+1, tc = c > 0 ? c : 2*c;
+    const vis = new Uint8Array(Math.ceil(NA*NP*NR*NX/8)+1), q = new Vec(7), id = (x,p,r,s) => ((s*NR+r)*NP+p)*NX+x;
+    const push = (x,p,r,s,o) => { if ((q.n+1)*7 > q.a.length) q.grow(); const a = q.a, i = q.n++*7; a[i] = x; a[i+1] = p; a[i+2] = r; a[i+3] = s; a[i+4] = LO; a[i+5] = HI; a[i+6] = o; };
+    const ok = (p, r) => !may || may(k, ph[p], rh[r]);
+    for (let r = 0; r < NR; r++) for (let p = 0; p < NP; p++) { if (!ok(p, r)) continue; rot(b, k, ph[p], rh[r], 0); if (b.h > e.ch-tc) continue;
+      for (let s = 0; s < NA; s++) { rot(b, k, ph[p], rh[r], s*dt); if (b.x1-b.x0 > e.cd-2*c || b.y1-b.y0 > e.cw-2*c) continue;
+        for (let x = Math.max(0, Math.ceil((c-b.x0-X0)/dx)); x < NX; x++) { const xc = X0+x*dx; if (xc+b.x1 > e.cd-c) break; if (liftFree(b, e, xc, c)) { const I = id(x,p,r,s); vis[I>>>3] |= 1<<(I&7); push(x,p,r,s,-1); } } } }
+    const stat = q.n;
+    for (let h = 0; h < q.n; h++) {
+      const o = h*7, x = q.a[o], p = q.a[o+1], r = q.a[o+2], s = q.a[o+3], l0 = q.a[o+4], h0 = q.a[o+5];
+      rot(b, k, ph[p], rh[r], s*dt);
+      if (X0+x*dx+b.x1 < -e.wt-c) { const path = []; for (let i = h; i >= 0; i = q.a[i*7+6]) { const a = q.a, g = i*7; path.push([X0+a[g]*dx, 0, ph[a[g+1]], rh[a[g+2]], a[g+3]*dt, a[g+4], a[g+5]]); }
+        const last = path.length-1; let y = Math.min(path[last][6], Math.max(path[last][5], e.dl+e.dw/2));
+        for (let i = last; i >= 0; i--) { y = Math.min(path[i][6], Math.max(path[i][5], y)); path[i][1] = y; path[i].length = 5; }
+        return { ok: true, stat, n: q.n, path: unwrap(path, [2,4], b.sym && NP > 1 && pw ? 180 : 360) }; }
+      for (let m = 0; m < 8; m++) {
+        let x2 = x, p2 = p, r2 = r, s2 = s; const g = m&1 ? 1 : -1;
+        if (m < 2) x2 -= g; else if (m < 4) { s2 = (s+g+NA)%NA; } else if (m < 6) { if (NP < 2) continue; p2 = p+g; if (pw) p2 = (p2+NP)%NP; } else { if (NR < 2) continue; r2 += g; }
+        if (x2 < 0 || x2 >= NX || p2 < 0 || p2 >= NP || r2 < 0 || r2 >= NR) continue;
+        const I = id(x2,p2,r2,s2); if (vis[I>>>3] & 1<<(I&7) || m > 3 && !ok(p2, r2)) continue;
+        rot(b, k, ph[p2], rh[r2], s2*dt);
+        if (liftFree(b, e, X0+x2*dx, c) && Math.max(LO,l0) <= Math.min(HI,h0)) { vis[I>>>3] |= 1<<(I&7); push(x2,p2,r2,s2,h); }
+      }
+    }
+    return { ok: false, stat, n: q.n };
+  }
+  // 严格判断：不管怎么转，这件能不能整个待在轿厢里。返回 true 表示证明了放不下
+  function neverFits(b, e, nmax = 60000) {
+    const st = [[b.sym ? 90 : 180, b.sym ? 90 : 180, 0, 90, 90, 90]]; let n = 0;
+    while (st.length) {
+      if (++n > nmax) return false; const [p, dp, r, dr, s, ds] = st.pop(), t = 2*b.R*(dp+dr+ds)*D;
+      rot(b, 1, p, r, s); const ex = b.x1-b.x0, ey = b.y1-b.y0;
+      if (ex <= e.cd && ey <= e.cw && b.h <= e.ch) return false;
+      if (ex-t > e.cd || ey-t > e.cw || b.h-t > e.ch) continue;
+      if (dp+dr+ds < 1.5) return false;
+      if (dp >= dr && dp >= ds) st.push([p-dp/2,dp/2,r,dr,s,ds],[p+dp/2,dp/2,r,dr,s,ds]); else if (dr >= ds) st.push([p,dp,r-dr/2,dr/2,s,ds],[p,dp,r+dr/2,dr/2,s,ds]); else st.push([p,dp,r,dr,s-ds/2,ds/2],[p,dp,r,dr,s+ds/2,ds/2]);
+    }
+    return true;
+  }
+
+  // ---------- 楼梯、拐角、门：不往侧面倒，可以水平转向、一头抬高 ----------
+  // 某个 phi 下的外形：每块的地面投影（凸多边形）和侧影的上下沿
+  function shape(b, k, phi) {
+    rot(b, k, phi, 0, 0); const P = [], u0 = b.x0, u1 = b.x1, cut = []; let T0 = 1e9, T1 = -1e9;
+    b.parts.forEach((p, i) => { const o = b.off[i], m = p.v.length, a = [], q = []; for (let j = 0; j < m; j++) { a.push([b.X[o+j], b.Y[o+j]]); q.push([b.X[o+j], b.Z[o+j]]); T0 = Math.min(T0, b.Y[o+j]); T1 = Math.max(T1, b.Y[o+j]); } P.push(hull(a)); cut.push(hull(q)); });
+    const us = []; for (const h of cut) for (const q of h) us.push(q[0]); const m = Math.ceil((u1-u0)/100); for (let j = 0; j <= m; j++) us.push(u0+(u1-u0)*j/m); us.sort((a, c) => a-c);
+    const U = [], L = [], H = []; let last = -1e9;
+    for (const u of us) { let lo = 1e9, hi = -1e9; for (const h of cut) for (let i = 0; i < h.length; i++) { const A = h[i], B = h[(i+1)%h.length]; if ((A[0]-u)*(B[0]-u) <= 1e-9) { if (Math.abs(A[0]-B[0]) < 1e-6) { lo = Math.min(lo,A[1],B[1]); hi = Math.max(hi,A[1],B[1]); } else { const f = Math.max(0, Math.min(1, (u-A[0])/(B[0]-A[0]))), z = A[1]+(B[1]-A[1])*f; if (z < lo) lo = z; if (z > hi) hi = z; } } }
+      if (lo > 1e8) continue; if (u-last < 1) { const n = U.length-1; L[n] = Math.min(L[n], lo); H[n] = Math.max(H[n], hi); } else { U.push(u); L.push(lo); H.push(hi); last = u; } }
+    return { P, U, L, H, T0, T1, h: b.h, mz: b.mz };
+  }
+  function turn(g, yaw) { // 再加上水平转向，得到只差平移的外形
+    const C = Math.cos(yaw*D), S = Math.sin(yaw*D); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    const Q = g.P.map(p => { const n = p.length, X = p.map(q => q[0]*C-q[1]*S), Y = p.map(q => q[0]*S+q[1]*C), nx = [], ny = [], d = []; let a = 1e9, c = -1e9, e = 1e9, f = -1e9;
+      for (let i = 0; i < n; i++) { const j = (i+1)%n, l = Math.hypot(X[j]-X[i], Y[j]-Y[i]) || 1, u = (Y[j]-Y[i])/l, v = (X[i]-X[j])/l; nx.push(u); ny.push(v); d.push(u*X[i]+v*Y[i]); a = Math.min(a,X[i]); c = Math.max(c,X[i]); e = Math.min(e,Y[i]); f = Math.max(f,Y[i]); }
+      x0 = Math.min(x0,a); x1 = Math.max(x1,c); y0 = Math.min(y0,e); y1 = Math.max(y1,f); return { n, nx: Float64Array.from(nx), ny: Float64Array.from(ny), d: Float64Array.from(d), x0: a, x1: c, y0: e, y1: f }; });
+    return { g, C, S, Q, x0, x1, y0, y1 };
+  }
+  const interp = (U, A, u) => { let i = 1; while (i < U.length-1 && U[i] < u) i++; const f = Math.max(0, Math.min(1, (u-U[i-1])/((U[i]-U[i-1]) || 1))); return A[i-1]+(A[i]-A[i-1])*f; };
+  let ZF = 0; // 楼梯上家具最低能放到的高度
+  function gap(e, t, x, y, cut) { // 有正负的余量：正数是离最近的墙、门框、顶还有多少，负数是卡进去多少
+    let m = CAP*2;
+    for (const p of t.Q) { const a = x+p.x0, c = x+p.x1, l = y+p.y0, h = y+p.y1;
+      for (const o of e.obs) { let g = Math.max(o[0]-c, a-o[2], o[1]-h, l-o[3]); if (g >= m) continue;
+        for (let i = 0; i < p.n; i++) { const nx = p.nx[i], ny = p.ny[i], v = (nx > 0 ? o[0] : o[2])*nx+(ny > 0 ? o[1] : o[3])*ny-nx*x-ny*y-p.d[i]; if (v > g) g = v; }
+        if (g < m) { m = g; if (m < cut) return -1e9; } } }
+    const { U, L, H, T0, T1, h } = t.g, { C, S } = t;
+    if (e.mode === 2) {
+      let z = e.ch-h; if (e.kind === 'door' && y+t.y1 > -e.wt && y+t.y0 < 0) { // 门头：只看此刻在门洞里的那一段
+        const w0 = Math.min(T0*C, T1*C), w1 = Math.max(T0*C, T1*C); let a = -e.wt-y-w1, c = -y-w0, top = -1;
+        if (Math.abs(S) < 1e-6) { if (a < 0 && c > 0) top = h; } else { a /= S; c /= S; if (a > c) [a, c] = [c, a]; a = Math.max(a, U[0]); c = Math.min(c, U[U.length-1]); if (a <= c) { top = Math.max(interp(U,H,a), interp(U,H,c)); for (let i = 0; i < U.length; i++) if (U[i] > a && U[i] < c && H[i] > top) top = H[i]; } }
+        if (top >= 0) z = Math.min(z, e.dh-top); }
+      if (z < 0) z /= 2; return Math.min(m, z);
+    }
+    let lo = -1e9, hi = 1e9; const at = (X, Y, l, h2) => { let f, c; if (Y <= e.ld) { f = 0; c = e.cl; } else { const s = e.slope*(Y-e.ld); f = X < e.mid ? -s : s; c = f+e.cf; } if (f-l > lo) lo = f-l; if (c-h2 < hi) hi = c-h2; };
+    const kink = Math.min(e.cl, e.cf), edge = (l, h2) => { if (-l > lo) lo = -l; if (kink-h2 < hi) hi = kink-h2; }; // 平台边线：踏步口和梯段顶的起点都在这里
+    for (const w of [T0, T1]) { for (let i = 0; i < U.length; i++) at(x+U[i]*C-w*S, y+U[i]*S+w*C, L[i], H[i]); if (Math.abs(S) > 1e-3) { const u = (e.ld-y-w*C)/S; if (u > U[0] && u < U[U.length-1]) edge(interp(U,L,u), interp(U,H,u)); } }
+    if (Math.abs(C) > 1e-3) for (let i = 0; i < U.length; i++) { const w = (e.ld-y-U[i]*S)/C; if (w > T0 && w < T1) edge(L[i], H[i]); }
+    ZF = lo; let z = hi-lo; if (z < 0) z /= 2; return Math.min(m, z);
+  }
+  // 起点、终点
+  const enter = (e, t, x, y) => e.mode === 1 ? y+t.y0 > e.ld && y+t.y0 < e.ld+300 && x+t.x1 < e.mid : e.kind === 'corner' ? y+t.y1 < 0 && y+t.y1 > -300 : y+t.y1 < -e.wt && y+t.y1 > -e.wt-300 && x > -500 && x < e.dw+500;
+  const leave = (e, t, x, y) => e.mode === 1 ? y+t.y0 > e.ld && x+t.x0 > e.mid : e.kind === 'corner' ? x+t.x0 > e.a : y+t.y0 > 0;
+  // 楼梯段上长边顺着坡度走；很方的东西哪边着地都行
+  function lies(b, k, e, phi, yaw, end, up) {
+    if (e.mode !== 1 || up) return true; const [L, B] = k === 1 ? [b.size[0],b.size[2]] : k === 0 ? [b.size[1],b.size[2]] : [b.size[0],b.size[1]];
+    const tilt = (end ? 1 : -1)*Math.atan(e.slope)/D*Math.sin(yaw*D), dv = base => Math.abs((((phi-base-tilt)%180)+270)%180-90); if (Math.abs(Math.sin(yaw*D)) < .8) return false;
+    return L > 1.25*B ? dv(0) <= 9 : B > 1.25*L ? dv(90) <= 9 : Math.min(dv(0),dv(90)) <= 9;
+  }
+  // 找最窄处最宽的走法：每次先走余量最大的格子
+  function searchPlan(b, k, e, phis, wrap, dt, dx, cut, up) {
+    const NP = phis.length, NT = Math.round(360/dt), [X0,X1,Y0,Y1] = e.box, NX = Math.floor((X1-X0)/dx)+1, NY = Math.floor((Y1-Y0)/dx)+1, tot = NX*NY*NT*NP;
+    const G = phis.map(p => shape(b, k, p)), TT = new Array(NP*NT), tt = (p, t) => TT[p*NT+t] || (TT[p*NT+t] = turn(G[p], t*dt)), vis = new Uint8Array(Math.ceil(tot/8)+1);
+    const Q = 4, NB = Math.ceil((CAP+200)/Q)+2, head = new Int32Array(NB).fill(-1), tail = new Int32Array(NB).fill(-1), q = new Vec(3, Float64Array); let top = -1; // 每格：编号、来路、同桶下一个
+    const level = g => Math.max(0, Math.min(NB-1, Math.floor((Math.min(g,CAP)+200)/Q))), id = (i,j,t,p) => ((p*NT+t)*NY+j)*NX+i;
+    const push = (I, from, l) => { if ((q.n+1)*3 > q.a.length) q.grow(); const n = q.n++, a = q.a; a[n*3] = I; a[n*3+1] = from; a[n*3+2] = -1; if (tail[l] >= 0) a[tail[l]*3+2] = n; else head[l] = n; tail[l] = n; if (l > top) top = l; vis[I>>>3] |= 1<<(I&7); };
+    for (let p = 0; p < NP; p++) for (let t = 0; t < NT; t++) { if (!lies(b, k, e, phis[p], t*dt, 0, up)) continue; const s = tt(p,t);
+      for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) { const x = X0+i*dx, y = Y0+j*dx; if (!enter(e, s, x, y)) continue; const g = gap(e, s, x, y, cut); if (g >= cut) push(id(i,j,t,p), -1, level(g)); } }
+    const stat = q.n;
+    while (top >= 0) {
+      const h = head[top]; if (h < 0) { top--; continue; } head[top] = q.a[h*3+2]; if (head[top] < 0) tail[top] = -1;
+      const l0 = top, I = q.a[h*3], i = I%NX, r = Math.floor(I/NX), j = r%NY, r2 = Math.floor(r/NY), t = r2%NT, p = Math.floor(r2/NT), x = X0+i*dx, y = Y0+j*dx;
+      if (leave(e, tt(p,t), x, y) && lies(b, k, e, phis[p], t*dt, 1, up)) { const path = []; for (let n = h; n >= 0; n = q.a[n*3+1]) { const J = q.a[n*3], a = Math.floor(J/NX), c = Math.floor(a/NY); path.push([X0+J%NX*dx, Y0+a%NY*dx, c%NT*dt, phis[Math.floor(c/NT)]]); } return { ok: true, stat, n: q.n, c: l0*Q-200, path: unwrap(unwrap(path.reverse(), [2], 360), [3], wrap && b.sym ? 180 : 360) }; }
+      for (let m = 0; m < 8; m++) {
+        let i2 = i, j2 = j, t2 = t, p2 = p; const d = m&1 ? 1 : -1;
+        if (m < 2) i2 += d; else if (m < 4) j2 -= d; else if (m < 6) t2 = (t+d+NT)%NT; else { if (NP < 2) continue; p2 = p+d; if (wrap) p2 = (p2+NP)%NP; }
+        if (i2 < 0 || j2 < 0 || i2 >= NX || j2 >= NY || p2 < 0 || p2 >= NP) continue;
+        const J = id(i2,j2,t2,p2); if (vis[J>>>3] & 1<<(J&7)) continue; vis[J>>>3] |= 1<<(J&7);
+        const g = gap(e, tt(p2,t2), X0+i2*dx, Y0+j2*dx, cut); if (g >= cut) push(J, h, Math.min(l0, level(g)));
+      }
+    }
+    return { ok: false, stat, n: q.n };
+  }
+
+  // ---------- 核验、抄近路、细调 ----------
+  function unwrap(path, ks, per = 360) { for (let i = 1; i < path.length; i++) for (const k of ks) path[i][k] -= Math.round((path[i][k]-path[i-1][k])/per)*per; return path; }
+  function meter(b, k, e) { // 给出任意姿态的余量，路线核验都用它，不用网格
+    if (e.mode === 0) return (q, top = CAP*2) => { rot(b, k, q[2], q[3], q[4]); const ok = c => liftFree(b, e, q[0], c) && q[1] >= LO-1e-6 && q[1] <= HI+1e-6; let a = -70, h = Math.min(CAP*2, top); if (ok(h)) return h; if (!ok(a)) return a; for (let i = 0; i < 9; i++) { const m = (a+h)/2; ok(m) ? a = m : h = m; } return a; };
+    const cache = new Map(); return q => { const w = Math.round(q[3]*4), g = cache.get(w) || (cache.set(w, shape(b, k, w/4)), cache.get(w)); return gap(e, turn(g, q[2]), q[0], q[1], -1e9); };
+  }
+  const mix = (a, b, f) => a.map((v, i) => v+(b[i]-v)*f);
+  const span = (a, b) => { let s = Math.hypot(a[0]-b[0], a[1]-b[1]); for (let i = 2; i < a.length; i++) s += Math.abs(a[i]-b[i])*12; return s; };
+  function seg(mt, a, b, step, stop = -1e9) { const n = Math.ceil(span(a,b)/step); let m = 1e9; for (let i = 0; i <= n; i++) { const g = mt(mix(a, b, n ? i/n : 0), m); if (g < m) { m = g; if (m < stop) return m; } } return m; }
+  const least = (mt, path, step = 8) => { let m = 1e9; for (let i = 0; i+1 < path.length; i++) m = Math.min(m, seg(mt, path[i], path[i+1], step)); return m; };
+  function refine(b, k, e, path, c, ms, up, may) {
+    const mt = meter(b, k, e); let s = 7; const rnd = () => (s = (s*16807)%2147483647)/2147483647; path = path.slice(); const t1 = Date.now();
+    for (let n = 0; n < 500 && path.length > 2 && Date.now()-t1 < ms*.5; n++) { let i = Math.floor(rnd()*path.length), j = Math.floor(rnd()*path.length); if (i > j) [i,j] = [j,i]; if (j-i < 2) continue; if (seg(mt, path[i], path[j], 25, c-4) >= c-4) path.splice(i+1, j-i-1); }
+    const p = path.map(q => q.slice()), n = p.length, sg = []; for (let i = 0; i+1 < n; i++) sg.push(seg(mt, p[i], p[i+1], 14));
+    const can = (q, j) => {
+      if (e.mode === 0) return (!may || may(k, q[2], q[3])) && j > 0 && j < n-1; if (may && !may(k, q[3], 0)) return false; if (j > 0 && j < n-1) return true;
+      const t = turn(shape(b, k, q[3]), q[2]); if (!lies(b, k, e, q[3], q[2], j ? 1 : 0, up)) return false; return j ? leave(e, t, q[0], q[1]) : enter(e, t, q[0], q[1]);
+    };
+    const t0 = Date.now(), fix = e.mode && path.every(q => q[3] === path[0][3]);
+    while (Date.now()-t0 < ms && Math.min(...sg) < CAP) {
+      const m = Math.min(...sg), at = sg.indexOf(m); let j = at+(rnd() > .5 ? 1 : 0); if (rnd() > .8) j = Math.floor(rnd()*n);
+      const w = [1,.3,.08][Math.floor(rnd()*3)], q = p[j].map((v, i) => fix && i === 3 ? v : v+(rnd()-.5)*w*(i < 2 ? 160 : 14)); if (!can(q, j)) continue;
+      const o = Math.min(j ? sg[j-1] : 999, j < n-1 ? sg[j] : 999), lim = Math.min(o, m+15)-10, a = j ? seg(mt, p[j-1], q, 14, lim) : 999, z = j < n-1 && a >= lim ? seg(mt, q, p[j+1], 14, lim) : a < lim ? -1e9 : 999, v = Math.min(a, z);
+      if (v > o || v > m+15 && v >= o-10 && rnd() > .3) { p[j] = q; if (j) sg[j-1] = a; if (j < n-1) sg[j] = z; }
+    }
+    return { c: Math.min(CAP, Math.floor(least(mt, p, 6))), path: p };
+  }
+
+  // ---------- 一关一关判断 ----------
+  const range = (a, b, d) => { const o = []; for (let v = a; v < b-1e-6; v += d) o.push(v); return o; };
+  const upAxis = (k, ph, rh) => matrix(k, ph, rh, 0)[2][2];
+  // opt: up 必须立着搬；ms 细调时间；tell(文字, 当前最好)
+  function solve(type, s, b, opt = {}) {
+    const e = env(type, s, b), up = !!opt.up, may = up ? (k, p, r) => upAxis(k, p, r) > .7 : null, ms = opt.ms || 700, fine = opt.fine || 1, tell = opt.tell || (() => {}), LOW = type === 'lift' ? -60 : -120;
+    const thin = Math.min(...b.size), wide = [...b.size].sort((x, y) => y-x); let proof = '';
+    const hole = type === 'lift' || type === 'door' ? [e.dw, e.dh] : type === 'stairs' ? [e.fw, e.cf] : [Math.min(e.a, e.b), e.ch];
+    if (inball(b) > Math.min(...hole)) proof = type === 'stairs' ? '最薄的地方也比梯段净宽大' : type === 'corner' ? '最薄的地方也比走廊窄边大' : '最薄的地方也比门洞的短边大';
+    if (proof) return { c: null, proof };
+    let best = null; const good = 55, keep = (r, k, pen, c) => { const f = refine(b, k, e, r.path, c, ms, up, may), v = Math.min(f.c, good+5)-pen; if (!best || v > best.v) best = { v, k, c: f.c, path: f.path }; };
+    if (type === 'lift') {
+      const lev = [70, 50, 35, 22, 12, 4, -4, -14, -30, LOW];
+      const climb = (run, pen) => { // 在比目前最好更宽的几档里二分
+        let L = lev.filter(c => !best || c-pen > best.v+4), hit = null, lo = 0, hi = L.length-1; if (!L.length) return; let a = run(L[hi]); if (!a.ok) return; hit = [a, L[hi]]; hi--;
+        while (lo <= hi) { const m = (lo+hi)>>1; a = run(L[m]); if (a.ok) { hit = [a, L[m]]; hi = m-1; } else lo = m+1; } keep(hit[0], hit[0].k, pen, hit[1]); };
+      const st = up ? [[1,0]] : [[1,0],[0,90],[1,90]].concat(b.sym ? [] : [[1,180],[0,270],[1,270]]);
+      tell('先试不倾斜的放法'); st.forEach(([k, p], i) => { if (!best || best.v < good) climb(c => ({ ...searchLift(b, k, e, c, [p], [0], 0, 3, 15), k }), [0,4,8,8,8,10][i]); });
+      if (!best || best.v < 35) { tell('再试一头抬高、靠着斜放'); const all = range(0, b.sym ? 180 : 360, 5), lean = range(-90, 91, 5), ks = [0,1,2].sort((x, y) => b.size[[0,1,2][x]]-b.size[y]);
+        for (const k of ks) climb(c => ({ ...searchLift(b, k, e, c, all, [0], 1, 4, 20, may), k }), 6);
+        for (const k of ks) for (const p of b.sym ? [0,90] : [0,90,180,270]) climb(c => ({ ...searchLift(b, k, e, c, [p], lean, 0, 4, 20, may), k }), 8); }
+      if (!best && neverFits(b, e)) return { c: null, proof: '怎么转都放不进轿厢' };
+      if (!best || best.v < 22) { tell('最后试各种斜着转的走法，这一步最慢'); const k = b.size.indexOf(thin); climb(c => ({ ...searchLift(b, k, e, c, range(0, b.sym ? 180 : 360, 6), range(-90, 91, 6), 1, 6, 30, may), k }), 10); }
+      if (best && best.c > -26 && best.c < 20) { tell('差一点，再细算一遍'); const k = b.size.indexOf(thin), at = [best.c+22, best.c+14, best.c+7, best.c+3].filter(c => c < 45);
+        for (const c of at) { const r = searchLift(b, k, e, c, range(0, b.sym ? 180 : 360, 3), range(-90, 91, 3), 1, 3, 15, may); if (r.ok) { keep(r, k, 10, c); break; } } }
+    } else {
+      const cut = p => best ? Math.max(LOW, best.v+p+3) : LOW;
+      const pass = fine => {
+      if (type !== 'stairs') {
+        const st = up ? [[1,0]] : [[1,0],[0,90],[1,90]].concat(b.sym ? [] : [[1,180],[0,270],[1,270]]);
+        if (fine < 1.5) tell('先试不倾斜的放法'); st.forEach(([k, p], i) => { if (best && best.v >= good) return; const pen = [0,4,10,8,8,12][i], r = searchPlan(b, k, e, [p], false, 3/fine, 30/fine, cut(pen), up); if (r.ok) keep(r, k, pen, r.c); });
+      }
+      if (!best || best.v < (type === 'stairs' ? 99 : 35)) { if (fine < 1.5) tell(type === 'stairs' ? '试各种转身和抬高的走法' : '再试一头抬高的走法');
+        const ks = [1,2,0].filter(k => (up ? k !== 2 : true) && b.size[[0,1,2][k]] < (type === 'stairs' ? e.fw+60 : 1e9)); if (type === 'stairs' && !up) ks.sort((x, y) => b.size[x]-b.size[y]);
+        const all = up ? range(-40, 41, 10/fine) : range(0, b.sym ? 180 : 360, 10/fine);
+        for (const [i, k] of ks.entries()) { if (best && best.v >= good) break; const pen = type === 'stairs' ? i*5 : 8, r = searchPlan(b, k, e, all, !up, 6/fine, 50/fine, cut(pen), up); if (r.ok) keep(r, k, pen, r.c); } }
+      };
+      pass(fine); if (best && best.c > -60 && best.c < 25 && fine < 1.5) { tell('差一点，换更细的格子再算一遍'); pass(1.6); }
+    }
+    return best ? { c: best.c, k: best.k, path: best.path } : { c: null, proof: '' };
+  }
+  // 装得进家具的最大球的直径（保守取每个凸块最薄的方向）
+  const inball = b => Math.max(...b.parts.map(p => { let m = 1e9; for (const f of p.fc) { const A = p.v[f[0]], B = p.v[f[1]], C = p.v[f[2]], u = B.map((v, i) => v-A[i]), w = C.map((v, i) => v-A[i]), n = [u[1]*w[2]-u[2]*w[1], u[2]*w[0]-u[0]*w[2], u[0]*w[1]-u[1]*w[0]], l = Math.hypot(...n), c = [0,1,2].map(i => p.v.reduce((s, q) => s+q[i], 0)/p.v.length); m = Math.min(m, 2*Math.abs(n.reduce((s, v, i) => s+v/l*(c[i]-A[i]), 0))); } return m; }));
+
+  // 姿态换成现场里的位置和朝向
+  function pose(b, k, e, q) {
+    if (e.mode === 0) { rot(b, k, q[2], q[3], q[4]); return { p: [q[0], q[1], -b.mz], M: matrix(k, q[2], q[3], q[4]) }; }
+    const g = shape(b, k, q[3]); let z = 0; if (e.mode === 1) { ZF = 0; gap(e, turn(g, q[2]), q[0], q[1], -1e9); z = ZF; } return { p: [q[0], q[1], z-g.mz], M: matrix(k, q[3], 0, q[2]) };
+  }
+  const place = (b, f) => b.parts.map(p => p.v.map(v => [0,1,2].map(i => f.p[i]+f.M[0][i]*v[0]+f.M[1][i]*v[1]+f.M[2][i]*v[2])));
+  function dense(path, n) { const L = [0]; for (let i = 1; i < path.length; i++) L.push(L[i-1]+span(path[i-1], path[i])); const o = []; let k = 0; for (let i = 0; i < n; i++) { const t = L[L.length-1]*i/(n-1); while (k < L.length-2 && L[k+1] < t) k++; o.push(mix(path[k], path[k+1] || path[k], (t-L[k])/((L[k+1]-L[k]) || 1))); } return o; }
+
+  root.Core = { CAP, furniture, body, prism, env, solve, meter, pose, place, dense, mix, least, neverFits, inball, matrix, searchLift, searchPlan };
+})(typeof self !== 'undefined' ? self : globalThis);
+</script>
+<script id="wk" type="text/plain">
+onmessage = ev => { const j = ev.data; let r; try { r = Core.solve(j.type, j.s, Core.furniture(j.shape, j.z), { up: j.up, tell: t => postMessage({ key: j.key, tell: t }) }); } catch (e) { r = { c: null, err: 1 }; } postMessage({ key: j.key, r }); };
+</script>
+<script>
+// 轻量三维画面：只用二维画布，不依赖任何库。单位 mm，z 朝上。
+(function (root) {
+  const sub = (a, b) => [a[0]-b[0], a[1]-b[1], a[2]-b[2]], dot = (a, b) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2], cross = (a, b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+  const unit = a => { const l = Math.hypot(...a) || 1; return a.map(v => v/l); }, normal = p => unit(cross(sub(p[1], p[0]), sub(p[2], p[0])));
+  const rgb = (c, k, a = 1) => `rgba(${c.map(v => Math.max(0, Math.min(255, Math.round(v*k)))).join(',')},${a})`;
+  function hull(p) { p = p.slice().sort((a, b) => a[0]-b[0] || a[1]-b[1]); const h = q => { const o = []; for (const r of q) { while (o.length > 1 && (o[o.length-1][0]-o[o.length-2][0])*(r[1]-o[o.length-2][1])-(o[o.length-1][1]-o[o.length-2][1])*(r[0]-o[o.length-2][0]) <= 1e-6) o.pop(); o.push(r); } o.pop(); return o; }; return h(p).concat(h(p.reverse())); }
+  class View {
+    constructor(cv) { this.cv = cv; this.g = cv.getContext('2d'); this.az = -.6; this.el = .7; this.zoom = 1; this.r = 9000; this.c = [0,0,800]; this.world = []; this.floor = []; this.pts = []; this.W = this.H = 0; }
+    size() { const w = this.cv.clientWidth, h = this.cv.clientHeight, d = Math.min(2, root.devicePixelRatio || 1); if (w !== this.W || h !== this.H || d !== this.d) { this.W = w; this.H = h; this.d = d; this.cv.width = Math.round(w*d); this.cv.height = Math.round(h*d); return true; } return false; }
+    // az=0 时从 -y 往 +y 看
+    cam() { const c = Math.cos(this.el), s = Math.sin(this.el), a = this.az, d = this.r*this.zoom; this.f = [Math.sin(a)*c, Math.cos(a)*c, -s]; this.rt = [Math.cos(a), -Math.sin(a), 0]; this.up = cross(this.rt, this.f); this.eye = this.c.map((v, i) => v-this.f[i]*d); this.k = Math.min(this.W*1.15, this.H*1.5)*1.9; }
+    proj(p) { const q = sub(p, this.eye), z = dot(q, this.f); return [this.W/2+dot(q, this.rt)/z*this.k, this.H*.52-dot(q, this.up)/z*this.k, z]; }
+    fit() { this.size(); if (!this.W) return; const z = this.zoom; this.zoom = 1; let lo = 1500, hi = 70000; for (let i = 0; i < 22; i++) { this.r = (lo+hi)/2; this.cam(); const ok = this.pts.every(p => { const q = this.proj(p); return q[2] > 200 && q[0] > this.W*.04 && q[0] < this.W*.96 && q[1] > this.H*.07 && q[1] < this.H*.95; }); ok ? hi = this.r : lo = this.r; } this.r = hi; this.zoom = z; }
+    path(P) { // 投影并按近平面裁剪
+      const o = [], n = P.length, q = P.map(p => { const v = sub(p, this.eye); return [dot(v, this.rt), dot(v, this.up), dot(v, this.f)]; }), N = 120;
+      for (let i = 0; i < n; i++) { const a = q[i], b = q[(i+1)%n]; if (a[2] >= N) o.push(a); if ((a[2]-N)*(b[2]-N) < 0) { const t = (N-a[2])/(b[2]-a[2]); o.push([a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t, N]); } }
+      if (o.length < 2) return false; const g = this.g; g.beginPath(); o.forEach((v, i) => g[i ? 'lineTo' : 'moveTo'](this.W/2+v[0]/v[2]*this.k, this.H*.52-v[1]/v[2]*this.k)); return true;
+    }
+    fill(P, fill, line, w = 1, open) { if (!this.path(P)) return; const g = this.g; if (!open) g.closePath(); if (fill) { g.fillStyle = fill; g.fill(); } if (line) { g.strokeStyle = line; g.lineWidth = w; g.stroke(); } }
+    // 家具：先排好块的前后，再画看得见的面
+    solid(parts, V, color, line) {
+      const n = parts.length, F = parts.map((p, i) => p.fc.map(f => { const P = f.map(j => V[i][j]), N = normal(P); return { P, N, d: dot(N, P[0]) }; })), eye = this.eye, before = Array.from({ length: n }, () => new Set());
+      for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) { if (a === b) continue; for (const f of F[a]) { let mn = 1e9; for (const v of V[b]) mn = Math.min(mn, dot(f.N, v)-f.d); if (mn > -1) { if (dot(f.N, eye)-f.d > 0) before[b].add(a); else before[a].add(b); break; } } }
+      const done = new Set(), order = []; while (order.length < n) { let i = [...Array(n).keys()].find(j => !done.has(j) && [...before[j]].every(k => done.has(k))); if (i === undefined) i = [...Array(n).keys()].find(j => !done.has(j)); done.add(i); order.push(i); }
+      this.faces = []; const lamp = unit([-.35, -.5, 1]);
+      for (const i of order) for (const f of F[i]) { if (dot(f.N, eye)-f.d <= 0) continue; const s = .74+.3*Math.max(0, dot(f.N, lamp))+.06*f.N[0]; this.fill(f.P, rgb(color, s), line, 1.1); this.faces.push(f); }
+    }
+    shadow(V, z = 0) { // 落在地面上的影子
+      const p = []; for (const a of V) for (const q of a) p.push([q[0]+(q[2]-z)*.12, q[1]+(q[2]-z)*.1]); const h = hull(p); if (h.length > 2) this.fill(h.map(q => [q[0], q[1], z]), 'rgba(4,24,22,.38)');
+    }
+    begin() { this.size(); this.cam(); const g = this.g; g.setTransform(this.d,0,0,this.d,0,0); g.clearRect(0,0,this.W,this.H); g.lineJoin = 'round'; for (const f of this.floor) this.fill(f.P, f.fill, f.line, f.w || 1); }
+    // 半透明的墙：挡在家具前面的后画
+    walls(mid, front) { for (const w of this.world) { const s = (dot(w.N, this.eye)-w.d)*(dot(w.N, mid)-w.d) < 0; if (s === front) this.fill(w.P, w.fill, w.line, w.w || 1); } }
+    ray(x, y) { const u = (x-this.W/2)/this.k, v = (this.H*.52-y)/this.k; return this.f.map((f, i) => f+this.rt[i]*u+this.up[i]*v); }
+    hit(x, y) { // 点在家具上时返回那个点
+      for (const f of (this.faces || []).slice().reverse()) { const q = f.P.map(p => this.proj(p)); let inside = false; for (let i = 0, j = q.length-1; i < q.length; j = i++) if ((q[i][1] > y) !== (q[j][1] > y) && x < (q[j][0]-q[i][0])*(y-q[i][1])/(q[j][1]-q[i][1])+q[i][0]) inside = !inside; if (inside) { const r = this.ray(x, y), t = (f.d-dot(f.N, this.eye))/dot(f.N, r); return this.eye.map((v, i) => v+r[i]*t); } }
+      return null;
+    }
+    plane(x, y, z) { const r = this.ray(x, y); if (Math.abs(r[2]) < .02) return null; const t = (z-this.eye[2])/r[2]; return t > 0 ? this.eye.map((v, i) => v+r[i]*t) : null; }
+  }
+  // ---------- 现场长什么样 ----------
+  const WALL = 'rgba(226,242,237,.10)', EDGE = 'rgba(214,236,229,.42)', FLOOR = '#24605a', DARK = '#1c4f4a', FL = 'rgba(214,236,229,.16)', DOORW = 'rgba(226,242,237,.20)', DOORE = 'rgba(240,250,247,.8)';
+  function scene(v, e, reach) {
+    v.world = []; v.floor = []; v.pts = [];
+    const add = (P, fill = WALL, line = EDGE, w) => { const N = normal(P); v.world.push({ P, N, d: dot(N, P[0]), fill, line, w }); v.pts.push(...P); };
+    const fl = (a, b, c, d, z = 0, fill = FLOOR, line = FL) => { const P = [[a,b,z],[c,b,z],[c,d,z],[a,d,z]]; v.floor.push({ P, fill, line }); v.pts.push(...P); };
+    const wl = (a, b, c, d, z0, z1, ...o) => add([[a,b,z0],[c,d,z0],[c,d,z1],[a,b,z1]], ...o);
+    const box = (a, b, c, d, z0, z1, ...o) => { wl(a,b,c,b,z0,z1,...o); wl(c,b,c,d,z0,z1,...o); wl(c,d,a,d,z0,z1,...o); wl(a,d,a,b,z0,z1,...o); };
+    const tiles = (a, b, c, d, fill) => { fl(a,b,c,d,0,fill); for (let x = Math.ceil(a/600)*600; x < c; x += 600) if (x > a) v.floor.push({ P: [[x,b,0],[x,d,0]], line: FL }); for (let y = Math.ceil(b/600)*600; y < d; y += 600) if (y > b) v.floor.push({ P: [[a,y,0],[c,y,0]], line: FL }); };
+    if (e.mode === 0) {
+      const o = -e.wt-Math.min(e.hall, reach+300), y0 = Math.min(-500, e.dl-600), y1 = Math.max(e.cw+500, e.dl+e.dw+600), H = Math.max(e.ch, e.dh+250);
+      tiles(o,y0,-e.wt,y1,FLOOR); fl(-e.wt,e.dl,0,e.dl+e.dw,0,DARK); tiles(0,0,e.cd,e.cw,DARK);
+      wl(0,0,e.cd,0,0,e.ch); wl(e.cd,0,e.cd,e.cw,0,e.ch); wl(e.cd,e.cw,0,e.cw,0,e.ch);
+      box(-e.wt,y0,0,e.dl,0,H,DOORW,DOORE); box(-e.wt,e.dl+e.dw,0,y1,0,H,DOORW,DOORE); box(-e.wt,e.dl,0,e.dl+e.dw,e.dh,H,DOORW,DOORE);
+      v.home = { iso: [.72,.5], top: [Math.PI/2,1.5], side: [0,.1] };
+    } else if (e.mode === 1) {
+      const n = Math.round(e.run/300), g = e.run/n, r = g*e.slope;
+      for (let i = n-1; i >= 0; i--) { const y = e.ld+i*g; fl(0,y,e.fw,y+g,-(i+1)*r,DARK); v.floor.push({ P: [[0,y,-i*r],[e.fw,y,-i*r],[e.fw,y,-(i+1)*r],[0,y,-(i+1)*r]], fill: '#143f3b', line: FL }); }
+      tiles(0,0,e.lw,e.ld,FLOOR);
+      for (let i = n-1; i >= 0; i--) { const y = e.ld+i*g; fl(e.lw-e.fw,y,e.lw,y+g,(i+1)*r,DARK); v.floor.push({ P: [[e.lw-e.fw,y,i*r],[e.lw,y,i*r],[e.lw,y,(i+1)*r],[e.lw-e.fw,y,(i+1)*r]], fill: '#2d7069', line: FL }); }
+      const h = e.run*e.slope, Y = e.ld+e.run; add([[0,0,0],[0,e.ld,0],[0,Y,-h],[0,Y,-h+e.cf],[0,e.ld,e.cf],[0,e.ld,e.cl],[0,0,e.cl]]); wl(0,0,e.lw,0,0,e.cl); add([[e.lw,0,0],[e.lw,e.ld,0],[e.lw,Y,h],[e.lw,Y,h+900],[e.lw,e.ld,e.cl],[e.lw,0,e.cl]]);
+      for (const [x, s] of [[e.fw,-1],[e.lw-e.fw,1]]) add([[x,e.ld,0],[x,Y,s*h],[x,Y,s*h+1000],[x,e.ld,1000]], DOORW, DOORE);
+      v.home = { iso: [Math.PI-1.12,.4], top: [Math.PI,1.5], side: [Math.PI,.08] };
+    } else if (e.kind === 'corner') {
+      const m = reach+300; tiles(0,-m,e.a,e.b,FLOOR); tiles(e.a,0,e.a+m,e.b,FLOOR);
+      wl(0,-m,0,e.b,0,e.ch); wl(0,e.b,e.a+m,e.b,0,e.ch); wl(e.a,-m,e.a,0,0,e.ch,DOORW,DOORE); wl(e.a,0,e.a+m,0,0,e.ch,DOORW,DOORE);
+      v.home = { iso: [.6,.85], top: [0,1.5], side: [0,.1] };
+    } else {
+      const m = reach+300, y0 = -e.wt-(e.D ? Math.min(e.D,m) : m), y1 = e.A ? Math.min(e.A,m) : m, x0 = e.hw ? -e.hl : -Math.min(m*.7,1700), x1 = e.hw ? e.hw-e.hl : e.dw+Math.min(m*.7,1700), a = -Math.min(m*.7,1700), b = e.dw-a, H = e.ch;
+      tiles(a,y0,b,-e.wt,DARK); fl(0,-e.wt,e.dw,0,0,DARK); tiles(x0,0,x1,y1,FLOOR);
+      if (e.D && e.D <= m) wl(a,y0,b,y0,0,H); if (e.A && e.A <= m) wl(x0,y1,x1,y1,0,H); if (e.hw) { wl(x0,0,x0,y1,0,H); wl(x1,0,x1,y1,0,H); }
+      box(Math.min(a,x0),-e.wt,0,0,0,H,DOORW,DOORE); box(e.dw,-e.wt,Math.max(b,x1),0,0,H,DOORW,DOORE); box(0,-e.wt,e.dw,0,e.dh,H,DOORW,DOORE);
+      v.home = { iso: [.55,.62], top: [0,1.5], side: [Math.PI/2,.1] };
+    }
+    const lo = [1e9,1e9,1e9], hi = [-1e9,-1e9,-1e9]; for (const p of v.pts) for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i],p[i]); hi[i] = Math.max(hi[i],p[i]); } v.c = lo.map((q, i) => (q+hi[i])/2);
+  }
+  root.View = View; root.Scene = { scene, hull };
+})(typeof self !== 'undefined' ? self : globalThis);
+</script>
+<script>
+{
+const $ = i => document.getElementById(i), D = Math.PI/180, C = Core, esc = s => String(s).replace(/[&<>"']/g, c => '&#'+c.charCodeAt(0)+';');
+
+// ---------- 要填什么 ----------
+// [键, 名称, 例子, 可不填时的说明, 放进“更多”]
+const SHAPE = {
+  box: ['方正', [['L','长',2000],['W','宽（深）',600],['H','高',800]]],
+  sofa: ['沙发', [['L','总长',2200],['W','总深',900],['H','总高',850],['sh','坐垫离地高',430],['bd','靠背厚',250],['ah','扶手离地高',600,'',1],['aw','扶手宽',180,'',1]]],
+  lsofa: ['L 形', [['L','总长',2800],['W','总进深',1700],['H','总高',850],['sd','沙发段的深',950],['cw','贵妃段的宽',950]]],
+  curve: ['弧形', [['L','两头最远处',2700],['W','总进深',1600],['H','总高',800],['sd','座位的深',1000]]],
+  round: ['圆形', [['L','直径',1200],['H','高',750]]] };
+const PRESET = [
+  ['三人沙发','sofa',{L:2200,W:900,H:850,sh:430,bd:250,ah:600,aw:180}],['贵妃沙发','lsofa',{L:2800,W:1700,H:850,sd:950,cw:950}],['弧形沙发','curve',{L:2700,W:1600,H:800,sd:1000}],
+  ['1.8 米床垫','box',{L:2000,W:1800,H:220}],['大衣柜','box',{L:1800,W:600,H:2200}],['餐桌','box',{L:1600,W:850,H:750}],['圆桌','round',{L:1350,H:750}],
+  ['双开门冰箱','box',{L:910,W:700,H:1780},1],['洗衣机','box',{L:600,W:600,H:850},1],['立式钢琴','box',{L:1500,W:620,H:1250},1]];
+const GATE = {
+  lift: ['电梯', [['dw','门净宽',900],['dh','门净高',2100],['cw','轿厢宽',1600],['cd','轿厢深',1400],['ch','轿厢高',2300],['hall','电梯门外的深度',1800,'不限'],['off','门左边到轿厢左壁',null,'门居中',1],['wt','门套厚',150,'',1]], '站在门口往里看，左右是宽，前后是深。轿厢里有扶手，就量扶手之间。'],
+  stairs: ['楼梯', [['fw','梯段净宽',1150],['ld','转弯平台深',1200],['lw','平台总宽',2500],['cl','平台净高',2600],['cf','梯段净高',2300],['rise','踏步高',165,'',1],['going','踏步宽',280,'',1]], '按每层转 180 度的双跑楼梯算。净宽量到扶手内侧，净高从踏步往正上方量到顶。'],
+  door: ['门', [['dw','门净宽',900],['dh','门净高',2050],['D','门外的深度',1500,'不限'],['in','进门以后','open'],['A','门到对面墙',1500,0,0,'wall'],['hw','过道宽',1200,0,0,'hall'],['hl','门左边到过道左墙',null,'门居中',1,'hall'],['ch','两边净高',2600,'',1],['wt','墙厚',200,'',1]], '净宽要扣掉门扇和门套。门外的深度，是门到对面墙的距离。'],
+  corner: ['拐角', [['a','来的走廊宽',1200],['b','去的走廊宽',1200],['ch','净高',2500]], '按直角拐弯算，量墙面到墙面最窄的地方。'] };
+const INSIDE = { open: '开阔', wall: '正对着墙', hall: '是窄过道' };
+const gateNew = (type, name, way, on, s = {}) => { const o = {}; for (const f of GATE[type][1]) o[f[0]] = f[2]; return { id: 'g'+Math.random().toString(36).slice(2,8), type, name, way, on, s: { ...o, ...s } }; };
+const fresh = () => ({ v: 1, unit: 'mm', shape: 'sofa', sizes: Object.fromEntries(Object.keys(SHAPE).map(k => [k, Object.fromEntries(SHAPE[k][1].map(f => [f[0], f[2]]))])), up: false, pack: 0, eg: true,
+  gates: [gateNew('lift','电梯','lift',true), gateNew('stairs','楼梯','stairs',true), gateNew('door','入户门','both',true,{ dw: 950, dh: 2100 }), gateNew('corner','走廊拐角','both',false), gateNew('door','房间门','both',false,{ dw: 800, D: 1200 })] });
+let S = fresh();
+const good = o => o && o.v === 1 && SHAPE[o.shape] && o.sizes && Array.isArray(o.gates) && o.gates.every(g => GATE[g.type] && g.s && /^g\w+$/.test(g.id));
+const save = () => { try { localStorage.setItem('mover', JSON.stringify(S)); } catch (e) {} };
+
+// ---------- 单位 ----------
+const show = v => v == null ? '' : S.unit === 'cm' ? String(+(v/10).toFixed(1)) : String(Math.round(v)), un = () => S.unit === 'cm' ? '厘米' : '毫米', big = v => show(v)+' '+un();
+const more = c => c >= C.CAP-S.pack ? show(Math.max(0, C.CAP-S.pack))+(S.unit === 'cm' ? ' 厘米以上' : ' 毫米以上') : big(Math.max(0,c));
+
+// ---------- 检查填的数 ----------
+const name = (f, g) => (g ? g.name : '家具')+'的“'+f[1]+'”';
+const used = (f, s) => !f[5] || f[5] === s.in;
+function wrong() {
+  const z = S.sizes[S.shape]; for (const f of SHAPE[S.shape][1]) if (!(z[f[0]] >= 20 && z[f[0]] <= 6000) && !(f[4] && z[f[0]] >= 0)) return [name(f)+'还没填对', 'z-'+f[0]];
+  if (S.shape === 'sofa' && z.sh >= z.H) return ['坐垫离地高要小于总高', 'z-sh']; if (S.shape === 'sofa' && z.bd >= z.W) return ['靠背厚要小于总深', 'z-bd']; if (S.shape === 'sofa' && z.ah > z.H) return ['扶手离地高不能超过总高', 'z-ah'];
+  if (S.shape === 'lsofa' && (z.sd >= z.W || z.cw >= z.L)) return ['沙发段的深要小于总进深，贵妃段的宽要小于总长', 'z-sd']; if (S.shape === 'curve' && z.sd > z.W) return ['座位的深不能超过总进深', 'z-sd'];
+  for (const g of S.gates) { if (!g.on) continue; const s = g.s; for (const f of GATE[g.type][1]) { if (f[0] === 'in' || !used(f, s)) continue; const v = s[f[0]]; if (v == null && f[3]) continue; if (!(v >= (f[0] === 'off' || f[0] === 'hl' ? 0 : 50) && v <= 20000)) return [name(f, g)+'还没填对', g.id+'-'+f[0]]; }
+    if (g.type === 'lift' && s.dw+(s.off || 0) > s.cw) return [g.name+'的门宽加左边距离，超过了轿厢宽', g.id+'-dw']; if (g.type === 'stairs' && s.fw*2 > s.lw) return [g.name+'的两段梯段加起来，超过了平台总宽', g.id+'-lw'];
+    if (g.type === 'door' && s.in === 'hall' && s.dw+(s.hl || 0) > s.hw) return [g.name+'的门宽加左边距离，超过了过道宽', g.id+'-hw']; }
+  return S.gates.some(g => g.on) ? null : ['至少要打开一关', ''];
+}
+
+// ---------- 计算：每关一个任务，放到后台线程 ----------
+const memo = new Map(), job = {}; let pool = [], queue = [], inline = false, src = null;
+const clean = g => { const o = {}; for (const f of GATE[g.type][1]) if (used(f, g.s)) o[f[0]] = g.s[f[0]]; return o; };
+const key = g => JSON.stringify([g.type, clean(g), S.shape, S.sizes[S.shape], S.up]);
+const res = g => memo.get(key(g));
+function worker() { src = src || URL.createObjectURL(new Blob([$('core').textContent+'\n'+$('wk').textContent], { type: 'text/javascript' })); return new Worker(src); }
+function compute() {
+  const need = S.gates.filter(g => g.on && !res(g)).map(g => ({ key: key(g), type: g.type, s: clean(g), shape: S.shape, z: { ...S.sizes[S.shape] }, up: S.up })), keys = new Set(need.map(n => n.key));
+  pool = pool.filter(w => { if (w.job && !keys.has(w.job.key)) { w.w.terminate(); return false; } return true; });
+  const run = new Set(pool.filter(w => w.job).map(w => w.job.key)); queue = need.filter((n, i) => !run.has(n.key) && need.findIndex(m => m.key === n.key) === i); feed();
+}
+function feed() {
+  if (inline) return slow(); const max = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2)));
+  while (queue.length) { let w = pool.find(x => !x.job); if (!w) { if (pool.length >= max) return; try { w = { w: worker() }; } catch (e) { inline = true; return slow(); } const o = w;
+      o.w.onmessage = ev => { const m = ev.data; if (!o.job || m.key !== o.job.key) return; if (m.tell) { job[m.key] = m.tell; status(); return; } memo.set(m.key, m.r); delete job[m.key]; o.job = null; feed(); arrived(m.key); };
+      o.w.onerror = ev => { ev.preventDefault?.(); const j = o.job; pool = pool.filter(x => x !== o); if (j) queue.unshift(j); inline = true; slow(); }; pool.push(o); }
+    w.job = queue.shift(); w.w.postMessage(w.job); }
+}
+let busy = false;
+async function slow() { if (busy) return; busy = true; while (queue.length) { const j = queue.shift(); job[j.key] = '正在算'; status(); await new Promise(f => setTimeout(f, 60)); try { memo.set(j.key, C.solve(j.type, j.s, C.furniture(j.shape, j.z), { up: j.up })); } catch (e) { memo.set(j.key, { c: null, err: 1 }); } delete job[j.key]; arrived(j.key); } busy = false; }
+
+// ---------- 结论 ----------
+const net = r => r.c == null ? null : r.c-S.pack;
+const grade = r => { if (!r) return 'wait'; const c = net(r); return c == null || c < 0 ? 'no' : c < 20 ? 'risk' : c < 50 ? 'mid' : 'ok'; };
+const WORD = { ok: '能过', mid: '能过，要小心', risk: '太紧，没把握', no: '过不去', wait: '正在算' };
+function routes() {
+  const on = S.gates.filter(g => g.on), out = []; for (const [w, n] of [['lift','走电梯'],['stairs','走楼梯']]) if (on.some(g => g.type === w)) out.push({ way: w, name: n, gates: on.filter(g => (g.type !== 'lift' && g.type !== 'stairs' || g.type === w) && (g.way === 'both' || g.way === w)) });
+  if (!out.length) out.push({ way: 'both', name: '进门', gates: on });
+  for (const r of out) { const rs = r.gates.map(res); r.wait = rs.some(x => !x); r.worst = null; r.v = 1e9; r.gates.forEach((g, i) => { if (!rs[i]) return; const c = net(rs[i]), v = c == null ? -999 : c; if (v < r.v) { r.v = v; r.worst = g; } }); r.grade = r.v < 0 ? 'no' : r.wait ? 'wait' : r.v < 20 ? 'risk' : r.v < 50 ? 'mid' : 'ok'; }
+  return out;
+}
+const RANK = { ok: 4, mid: 3, risk: 2, wait: 1, no: 0 };
+const bestRoute = R => R.slice().sort((a, b) => RANK[b.grade]-RANK[a.grade] || b.v-a.v)[0];
+function why(g) { const r = res(g); if (!r) return ''; const c = net(r); if (r.err) return '这台设备没能算出来，换个浏览器再试。'; if (c == null) return r.proof ? r.proof+'，可以确定过不去。' : '没有找到能过的走法，差得比较多。'; if (c < 0) return `没有找到能过的走法，最好的一种每边还差约 ${big(-c)}。`; return ''; }
+function verdict() {
+  const w = wrong(); if (w) return { k: 'wait', h: w[0], p: '填好以后会自动重新算。', at: w[1] };
+  const R = routes(), wait = R.some(r => r.wait), b = bestRoute(R), many = R.length > 1; if (b.grade === 'wait') return { k: 'wait', h: '正在算……', p: Object.values(job)[0] || '' };
+  const via = many || b.way !== 'both' ? b.name : '', o = R.find(r => r !== b), tail = wait ? '另一条路还在算。' : o ? (o.grade === 'no' ? `${o.name}${b.grade === 'no' ? '也' : ''}过不去${o.worst.type === o.way ? '' : '，卡在'+o.worst.name}。` : `${o.name}${o.grade === 'risk' ? '太紧' : '也行'}，最窄处每边剩 ${more(o.v)}。`) : '';
+  if (b.grade === 'no') { const sure = R.every(r => r.gates.some(g => { const x = res(g); return x && x.proof; })); return { k: 'no', b, h: sure ? '这个尺寸进不去' : '没找到能进的走法', p: `${many && b.worst.type !== b.way ? b.name+'，' : ''}卡在${b.worst.name}：${why(b.worst)}${tail}` }; }
+  return { k: b.grade, b, h: ({ ok: '能进', mid: '能进，但要小心', risk: '太紧，没把握' })[b.grade]+(via ? '，'+via : ''), p: `最窄的是${b.worst.name}，每边剩 ${more(b.v)}。${b.grade === 'risk' ? '量尺误差就可能让它过不去。' : ''}${tail}` };
+}
+
+// ---------- 搬法步骤：从算出来的路线里读出来 ----------
+const E3 = [0,1,2], ext = P => { const lo = [1e9,1e9,1e9], hi = [-1e9,-1e9,-1e9]; for (const a of P) for (const p of a) for (const i of E3) { if (p[i] < lo[i]) lo[i] = p[i]; if (p[i] > hi[i]) hi[i] = p[i]; } return { lo, hi }; };
+function stance(b, M) { let k = 0; for (const i of E3) if (Math.abs(M[i][2]) > Math.abs(M[k][2])+.02) k = i; const t = Math.round(Math.acos(Math.min(1, Math.abs(M[k][2])))/D), flip = M[k][2] < 0, z = big(b.size[k]);
+  return { k, t, flip, s: (k === 2 ? flip ? '底朝上' : '正着放' : k === 1 ? '侧立' : '竖起来，长边朝上')+(k === 2 && !flip ? '' : k === 1 ? `，${z}的那边朝上` : '') }; }
+function heading(b, M, e) { let k = 0, m = -1; for (const i of E3) { const h = Math.hypot(M[i][0], M[i][1])*b.size[i]; if (h > m) { m = h; k = i; } } let a = Math.atan2(M[k][1], M[k][0])/D-(e.mode === 0 ? 0 : 90); a = ((a+90)%180+180)%180-90; return Math.abs(Math.round(a)); }
+function phaseOf(e, x) { const { lo, hi } = x; if (e.mode === 0) return hi[0] < -e.wt ? 0 : lo[0] < 0 ? 1 : 2; if (e.mode === 1) return lo[1] > e.ld-60 ? (lo[0]+hi[0] < 2*e.mid ? 0 : 2) : 1; if (e.kind === 'corner') return hi[1] < 0 ? 0 : lo[0] < e.a ? 1 : 2; return hi[1] < -e.wt ? 0 : lo[1] < 0 ? 1 : 2; }
+function story(m) {
+  const { b, e, frames, yaw } = m, N = 80, seq = []; for (let i = 0; i < N; i++) { const q = at(frames, i/(N-1)), f = C.pose(b, m.k, e, q), x = ext(C.place(b, f)); seq.push({ t: i/(N-1), q, f, x, p: phaseOf(e, x), h: x.hi[2]-x.lo[2], yaw: q[yaw] }); }
+  const out = [], of = p => seq.filter(s => s.p === p), A = of(0), B = of(1), Z = of(2), hd = s => { const a = heading(b, s.f.M, e); return a < 8 ? '正对着' : a > 80 ? '横过来，和它平行' : `斜约 ${a} 度`; }, turn = r => { const d = Math.round(r[r.length-1].yaw-r[0].yaw); return Math.abs(d) < 8 ? '' : `往${d > 0 ? '左' : '右'}转约 ${Math.abs(d)} 度`; };
+  const tip = r => { const el = s => { let k = 0; for (const i of E3) if (b.size[i] > b.size[k]) k = i; return Math.asin(Math.min(1, Math.abs(s.f.M[k][2])))/D; }, a = el(r[0]), z = el(r[r.length-1]); return Math.abs(z-a) < 15 ? '' : z < a ? z < 8 ? '慢慢放平' : `长边慢慢放低，斜到约 ${Math.round(z)} 度` : z > 82 ? '慢慢立起来' : `长边慢慢抬高，斜到约 ${Math.round(z)} 度`; };
+  const lean = t => t > 5 ? `，再倾斜约 ${t} 度` : '', first = A[0] || seq[0], st = stance(b, first.f.M), dn = m.g.type === 'lift' ? '电梯门' : m.g.name;
+  const pre = e.mode === 1 ? `${st.s}，顺着坡度沿下段楼梯抬上来` : `${st.s}${lean(st.t)}，${e.kind === 'corner' ? '沿走廊往前' : hd(A[A.length-1] || first)+(heading(b, (A[A.length-1] || first).f.M, e) > 80 ? '' : dn)}`; out.push([0, pre+'。']);
+  if (B.length) { const hi = B.reduce((a, s) => s.h > a.h ? s : a), n = Math.max(1, Math.floor(B.length/2)), b1 = B.slice(0, n), b2 = B.slice(n), sa = stance(b, hi.f.M);
+    if (e.mode === 1) { out.push([B[0].t, `前端上平台后把它立起来，最高处约 ${big(hi.h)}，平台净高 ${big(e.cl)}。`]); out.push([hi.t, `${turn(B) ? '立着在平台上'+turn(B) : '不用转身，立着平移到另一边'}，扶稳再动。`]); }
+    else if (e.kind === 'corner') out.push([B[0].t, `到拐角${turn(B) ? '边走边'+turn(B) : '不用转身，直接横着移过去'}${sa.t > 5 ? `，这时要倾斜约 ${sa.t} 度` : ''}。`]);
+    else { const a = [turn(b1), tip(b1)].filter(Boolean).join('，'), c = b2.length ? [turn(b2), tip(b2)].filter(Boolean).join('，') : ''; out.push([B[0].t, `前端先进门${a ? '，边推边'+a : '，直着往里推'}${sa.t > 5 && !tip(b1) ? `，保持倾斜约 ${sa.t} 度` : ''}。门净高 ${big(e.dh)}，注意门头。`]); if (c && b2.length > 2) out.push([b2[0].t, `尾部过门时${c}，别碰门框。`]); } }
+  if (Z.length) { const l = Z[Z.length-1], s = stance(b, l.f.M); out.push([Z[0].t, e.mode === 0 ? `全部进了轿厢，这样${s.k === 0 ? '竖着' : s.k === 1 ? '侧立着' : '放着'}就能关门。` : e.mode === 1 ? '离开平台后慢慢放平，顺着上段楼梯继续抬。' : e.kind === 'corner' ? '过了拐角，继续往前。' : '全部进来了，可以放下。']); }
+  return out;
+}
+
+// ---------- 画面 ----------
+const view = new View($('cv')), ORANGE = [255,120,72], RED = [232,46,84]; let cur = null, sel = null, tNow = 0, hand = null, raf = 0;
+const at = (f, t) => { const x = t*(f.length-1), i = Math.max(0, Math.min(f.length-2, Math.floor(x))); return C.mix(f[i], f[i+1] || f[i], x-i); };
+function open(g, keep) {
+  const r = res(g), k = key(g); sel = g.id; if (cur && cur.key === k && cur.g === g && cur.r === r) { cards(); return; }
+  stop(); const b = C.furniture(S.shape, S.sizes[S.shape]), e = C.env(g.type, clean(g), b); cur = { key: k, g, r, b, e, k: r && r.k != null ? r.k : 1, yaw: e.mode === 0 ? 4 : 2 }; cur.mt = C.meter(b, cur.k, e); hand = null; $('own').setAttribute('aria-pressed', false); $('hand').hidden = true;
+  if (r && r.path) { cur.frames = C.dense(r.path, 420); cur.story = story(cur); }
+  else { const y = e.mode === 0 ? [-e.wt-b.size[0]/2-150, e.dl+e.dw/2, 0, 0, 0] : e.mode === 1 ? [e.fw/2, e.ld+b.size[0]/2+100, 90, -30] : e.kind === 'corner' ? [e.a/2, -b.size[0]/2-150, 90, 0] : [e.dw/2, -e.wt-b.size[0]/2-150, 90, 0]; cur.frames = [y, y]; cur.story = null; }
+  Scene.scene(view, e, 2*b.R); if (!keep) { tNow = 0; $('t').value = 0; } look('iso'); cards(); frame();
+}
+function look(k) { [view.az, view.el] = view.home[k]; view.zoom = 1; view.fit(); for (const b of $('views').children) b.setAttribute('aria-pressed', b.dataset.v === k); if (cur) paint(); }
+function paint() {
+  if (!cur) return; const q = hand || at(cur.frames, tNow), f = C.pose(cur.b, cur.k, cur.e, q), P = C.place(cur.b, f), c = cur.mt(q), bad = c < -.5;
+  view.begin(); if (cur.e.mode !== 1) { view.shadow(P); if (!hand && cur.r && cur.r.path) trail(); }
+  view.walls(f.p, false); view.solid(cur.b.parts, P, bad ? RED : ORANGE, bad ? 'rgba(80,0,20,.6)' : 'rgba(96,30,6,.5)'); view.walls(f.p, true); cur.q = q; cur.P = P;
+  const n = c-S.pack, seen = cur.r && cur.r.path || hand; $('gap').textContent = !seen ? '–' : n <= -60 ? '撞上了' : n < 0 ? '差 '+show(-n) : c >= 150 ? show(150)+'+' : show(n); $('gap').className = seen && n < 0 ? 'bad' : ''; $('gapn').textContent = !seen ? '没有找到能过的走法' : n < 0 ? un()+'，此刻每边不够' : un()+'，此刻每边最少剩'; $('tall').textContent = seen ? '此刻高 '+show(ext(P).hi[2]-ext(P).lo[2]) : '';
+}
+function trail() { if (!cur.trail) { cur.trail = []; for (let i = 0; i <= 9; i++) cur.trail.push(Scene.hull(C.place(cur.b, C.pose(cur.b, cur.k, cur.e, at(cur.frames, i/9))).flat().map(p => [p[0],p[1]])).map(p => [p[0],p[1],0])); } for (const h of cur.trail) view.fill(h, null, 'rgba(255,150,110,.28)', 1); }
+function frame() { paint(); const s = cur.story; let i = -1; if (s && !hand) s.forEach((x, j) => { if (tNow >= x[0]-1e-6) i = j; }); [...$('steps').children].forEach((l, j) => l.toggleAttribute('data-now', j === i)); $('cap').textContent = hand ? '现在由你来挪。按住家具可以直接拖。碰到墙、门框或天花板，它会变红。' : s ? s[i][1] : cur.r ? '算不出能过的走法。可以点“自己挪”试试看卡在哪里。' : '正在找走法……'; }
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+function stop() { cancelAnimationFrame(raf); raf = 0; $('play').textContent = '播放'; }
+$('play').onclick = () => { if (raf) return stop(); if (!cur || !cur.story) return; leaveHand(); if (tNow >= 1) tNow = 0; $('play').textContent = '暂停'; let last = performance.now(); const long = Math.min(15000, Math.max(7000, cur.story.length*2800))*(calm.matches ? 2 : 1); const go = n => { tNow = Math.min(1, tNow+Math.max(0, n-last)/long); last = n; $('t').value = tNow*1000; frame(); if (tNow < 1) raf = requestAnimationFrame(go); else stop(); }; raf = requestAnimationFrame(go); };
+$('t').oninput = () => { stop(); leaveHand(); tNow = $('t').value/1000; if (cur) frame(); };
+$('views').onclick = ev => { const b = ev.target.closest('button'); if (b) look(b.dataset.v); };
+$('steps').onclick = ev => { const b = ev.target.closest('button'); if (!b || !cur.story) return; stop(); leaveHand(); tNow = Math.min(1, cur.story[+b.dataset.i][0]+.004); $('t').value = tNow*1000; frame(); };
+
+// ---------- 自己挪 ----------
+const wrap = v => ((v+180)%360+360)%360-180;
+function leaveHand() { if (!hand) return; hand = null; $('hand').hidden = true; $('own').setAttribute('aria-pressed', false); if (cur.k0 != null) { cur.k = cur.k0; cur.mt = C.meter(cur.b, cur.k, cur.e); } }
+$('own').onclick = () => { if (!cur) return; if (hand) { leaveHand(); frame(); return; } stop(); cur.k0 = cur.k; hand = at(cur.frames, tNow).slice(); $('own').setAttribute('aria-pressed', true); $('hand').hidden = false; sliders(); frame(); };
+function sliders() { const l = cur.e.mode === 0; $('turns').innerHTML = (l ? [['转向',4,180],['一头抬高',2,180],['往旁边倒',3,90]] : [['转向',2,180],['一头抬高',3,180]]).map(([n,i,m]) => `<label>${n}<input type="range" id="h-${i}" min="${-m}" max="${m}" step="1" value="${Math.round(i === 3 && l ? hand[i] : wrap(hand[i]))}"></label>`).join(''); }
+$('turns').oninput = ev => { hand[+ev.target.id.slice(2)] = +ev.target.value; frame(); };
+$('poses').onclick = ev => { const b = ev.target.closest('button'); if (!b || !hand) return; const [k, p] = b.dataset.p.split(',').map(Number), l = cur.e.mode === 0; cur.k = k; cur.mt = C.meter(cur.b, k, cur.e); hand[l ? 2 : 3] = p; if (l) hand[3] = 0; sliders(); frame(); };
+{ const cv = $('cv'), pts = new Map(); let grab = null, pinch = 0; const xy = ev => { const r = cv.getBoundingClientRect(); return [ev.clientX-r.left, ev.clientY-r.top]; };
+  cv.onpointerdown = ev => { cv.setPointerCapture?.(ev.pointerId); pts.set(ev.pointerId, xy(ev)); grab = null; if (hand && pts.size === 1) { const h = view.hit(...xy(ev)); if (h) grab = { z: h[2], x: h[0]-hand[0], y: h[1]-hand[1] }; } };
+  cv.onpointermove = ev => { const p = pts.get(ev.pointerId); if (!p || !cur) return; const n = xy(ev), dx = n[0]-p[0], dy = n[1]-p[1]; pts.set(ev.pointerId, n);
+    if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0]-b[0], a[1]-b[1]); if (pinch) view.zoom = Math.min(1.6, Math.max(.35, view.zoom*pinch/d)); pinch = d; paint(); return; }
+    if (grab) { const v = view.plane(n[0], n[1], grab.z); if (v) { hand[0] = v[0]-grab.x; hand[1] = v[1]-grab.y; frame(); } return; }
+    view.az += dx*.008; view.el = Math.min(1.52, Math.max(.03, view.el+dy*.006)); for (const b of $('views').children) b.setAttribute('aria-pressed', false); paint(); };
+  cv.onpointerup = cv.onpointercancel = ev => { pts.delete(ev.pointerId); pinch = 0; grab = null; };
+  cv.addEventListener('touchmove', ev => { if (grab || ev.touches.length > 1) ev.preventDefault(); }, { passive: false });
+  cv.addEventListener('wheel', ev => { if (!ev.ctrlKey) return; ev.preventDefault(); view.zoom = Math.min(1.6, Math.max(.35, view.zoom*(1+ev.deltaY*.01))); paint(); }, { passive: false });
+  cv.onkeydown = ev => { const k = { ArrowLeft: [-.12,0], ArrowRight: [.12,0], ArrowUp: [0,.08], ArrowDown: [0,-.08] }[ev.key]; if (!k) return; ev.preventDefault(); view.az += k[0]; view.el = Math.min(1.52, Math.max(.03, view.el+k[1])); paint(); }; }
+const watch = new ResizeObserver(() => { if (!cur) return; view.fit(); paint(); }); watch.observe($('cv'));
+
+// ---------- 结论区 ----------
+let shownWay = null;
+function status() { const v = verdict(); $('verdict').dataset.k = v.k; $('vh').textContent = v.h; $('vp').textContent = v.p; $('bar').dataset.k = v.k; $('barh').textContent = v.h; $('barp').textContent = S.eg ? '现场尺寸还是示例' : v.k === 'wait' ? (v.at === undefined ? '尺寸改了，自动重算' : '') : v.b ? '卡得最紧：'+v.b.worst.name : ''; return v; }
+function cards() {
+  const v = status(); if (wrong()) { $('path').innerHTML = ''; return; } const R = routes(), w = R.find(r => r.gates.some(g => g.id === sel) && r.way === shownWay) || R.find(r => r.gates.some(g => g.id === sel)) || R[0]; shownWay = w.way;
+  $('ways').innerHTML = R.length < 2 ? '' : R.map(r => `<button data-w="${r.way}" aria-pressed="${r === w}">${r.name}<i class="${r.grade}">${WORD[r.grade]}</i></button>`).join('');
+  $('path').innerHTML = w.gates.map(g => { const r = res(g), k = grade(r), c = r ? net(r) : 0; return `<button data-g="${g.id}" aria-pressed="${g.id === sel}"><span>${esc(g.name)}</span><b class="${k}">${k === 'wait' ? '…' : c == null ? '✕' : c < 0 ? '差 '+show(-c) : c >= C.CAP-S.pack ? show(C.CAP-S.pack)+'+' : show(c)}</b></button>`; }).join('');
+  const s = cur && cur.story, r = cur && res(cur.g), bad = r && (net(r) == null || net(r) < 0);
+  $('how').textContent = !cur ? '' : bad ? cur.g.name+'卡在哪里' : '怎么过'+cur.g.name; $('steps').innerHTML = s && !bad ? s.map((x, i) => `<li><button data-i="${i}">${esc(x[1])}</button></li>`).join('') : ''; $('stuck').hidden = !bad;
+  if (bad) $('stuck').textContent = why(cur.g)+(r.path ? '动画演示的是最接近的一种走法，变红的地方就是卡点。' : '')+(cur.g.type === 'door' || cur.g.type === 'lift' ? '可以试试拆沙发腿、靠背或门扇，把拆完的尺寸再填一遍。' : '可以试试拆开搬，把拆完的尺寸再填一遍。');
+  $('gauge').textContent = r && !bad ? `全程最窄处每边剩 ${more(net(r))}。${{ ok: '正常搬就行。', mid: '慢慢搬，先包好边角。', risk: '在误差范围里，动手前请复量。' }[grade(r)] || ''}` : '';
+}
+$('ways').onclick = ev => { const b = ev.target.closest('button'); if (!b) return; touched = true; shownWay = b.dataset.w; const r = routes().find(x => x.way === shownWay), g = r.gates.find(x => x.type === r.way) || r.gates[0]; open(g); };
+$('path').onclick = ev => { const b = ev.target.closest('button'); if (b) { touched = true; open(S.gates.find(g => g.id === b.dataset.g)); } };
+let touched = false;
+function arrived(k) { // 算完一关：先更新正在看的；全算完时，没人点过就切到最值得看的那一关
+  const R = routes(), g = S.gates.find(x => x.id === sel && x.on); if (!touched && !R.some(r => r.wait)) { const b = bestRoute(R), t = b.grade === 'no' ? b.worst : b.gates.find(x => x.type === b.way) || b.worst; shownWay = b.way; open(t); return; }
+  if (g && key(g) === k) open(g); else cards(); }
+let tm = 0;
+function edited(now) { save(); clearTimeout(tm); touched = false; sketch(); tm = setTimeout(() => { const w = wrong(); for (const e of document.querySelectorAll('[aria-invalid]')) e.removeAttribute('aria-invalid'); if (w) { if (w[1] && $(w[1])) $(w[1]).setAttribute('aria-invalid', true); status(); return; } compute(); const g = S.gates.find(x => x.id === sel && x.on) || S.gates.find(x => x.on); open(g); if (S.gates.every(x => !x.on || res(x))) arrived(''); }, now ? 0 : 650); }
+
+// ---------- 表单 ----------
+const fld = (id, f, v) => `<label for="${id}"><span>${f[1]}</span><span class="in"><input id="${id}" inputmode="decimal" autocomplete="off" value="${show(v)}" placeholder="${f[3] || ''}"><em>${S.unit}</em></span></label>`;
+const group = (fs, id, s) => { const a = fs.filter(f => !f[4]), b = fs.filter(f => f[4]); return `<div class="fields">${a.map(f => fld(id+f[0], f, s[f[0]])).join('')}</div>${b.length ? `<details class="more"><summary>更多尺寸</summary><div class="fields">${b.map(f => fld(id+f[0], f, s[f[0]])).join('')}</div></details>` : ''}`; };
+function form() {
+  $('units').innerHTML = ['mm','cm'].map(u => `<button data-u="${u}" aria-pressed="${S.unit === u}">${u === 'mm' ? '毫米' : '厘米'}</button>`).join('');
+  $('presets').innerHTML = PRESET.map((p, i) => `<button data-p="${i}">${p[0]}</button>`).join('');
+  $('shapes').innerHTML = Object.keys(SHAPE).map(k => `<button data-s="${k}" aria-pressed="${S.shape === k}">${SHAPE[k][0]}</button>`).join('');
+  $('size').innerHTML = group(SHAPE[S.shape][1], 'z-', S.sizes[S.shape]); $('note').textContent = { sofa: '拆了靠背或扶手再搬，就填拆完的尺寸。', lsofa: '能拆成两段的，分开各算一次。', curve: '能拆成几段的，分开各算一次。' }[S.shape] || '';
+  $('up').checked = S.up; $('pack').value = show(S.pack); $('packu').textContent = S.unit;
+  $('gates').innerHTML = S.gates.map(g => { const [, fs, tip] = GATE[g.type]; return `<li id="${g.id}" class="gate${g.on ? '' : ' off'}"><div class="gh"><input class="gn" id="${g.id}-name" value="${esc(g.name)}" maxlength="10" aria-label="这一关的名字"><label class="sw"><input type="checkbox" id="${g.id}-on" ${g.on ? 'checked' : ''}><span></span><b>要过</b></label></div>${g.on ? `<div class="gb"><svg id="${g.id}-map" role="img" aria-label="${esc(g.name)}俯视图"></svg><div>${g.type === 'door' ? `<div class="pick" role="group" aria-label="进门以后">进门以后<div class="seg">${Object.keys(INSIDE).map(k => `<button data-in="${k}" aria-pressed="${g.s.in === k}">${INSIDE[k]}</button>`).join('')}</div></div>` : ''}${group(fs.filter(f => f[0] !== 'in' && used(f, g.s)), g.id+'-', g.s)}<p class="tip">${tip}</p>${g.type === 'door' || g.type === 'corner' ? `<div class="pick" role="group" aria-label="哪条路要过">哪条路要过<div class="seg">${[['both','都要'],['lift','走电梯时'],['stairs','走楼梯时']].map(([k, n]) => `<button data-way="${k}" aria-pressed="${g.way === k}">${n}</button>`).join('')}</div></div>` : ''}<button class="del" data-del="1">删掉这一关</button></div></div>` : ''}</li>`; }).join('');
+  sketch();
+}
+const num = t => { t = String(t).trim().replace(/[，,\s]/g, '').replace(/[。．]/g, '.').replace(/[０-９]/g, c => c.charCodeAt(0)-65296); if (t === '') return null; const v = parseFloat(t); return isFinite(v) ? Math.round(v*(S.unit === 'cm' ? 10 : 1)*10)/10 : null; };
+const gateOf = el => S.gates.find(g => g.id === (el.closest('.gate') || {}).id);
+$('furn').addEventListener('input', ev => { const id = ev.target.id; if (id.startsWith('z-')) { S.sizes[S.shape][id.slice(2)] = num(ev.target.value); edited(); } if (id === 'pack') { S.pack = Math.max(0, num(ev.target.value) || 0); save(); cards(); if (cur) paint(); } });
+$('up').onchange = () => { S.up = $('up').checked; edited(true); };
+$('presets').onclick = ev => { const b = ev.target.closest('button'); if (!b) return; const p = PRESET[+b.dataset.p]; S.shape = p[1]; Object.assign(S.sizes[S.shape], p[2]); S.up = !!p[3]; form(); edited(true); };
+$('shapes').onclick = ev => { const b = ev.target.closest('button'); if (!b) return; S.shape = b.dataset.s; form(); edited(true); };
+$('units').onclick = ev => { const b = ev.target.closest('button'); if (!b) return; S.unit = b.dataset.u; save(); if (cur) { cur.story = cur.r && cur.r.path ? story(cur) : null; } form(); cards(); if (cur) frame(); };
+$('gates').addEventListener('input', ev => { const g = gateOf(ev.target), k = ev.target.id.split('-')[1]; if (!g || k === 'on') return; if (k === 'name') { g.name = ev.target.value.trim() || GATE[g.type][0]; if (cur && cur.g === g && cur.r && cur.r.path) cur.story = story(cur); save(); cards(); return; } g.s[k] = num(ev.target.value); S.eg = false; edited(); });
+$('gates').addEventListener('change', ev => { const g = gateOf(ev.target); if (g && ev.target.id.endsWith('-on')) { g.on = ev.target.checked; form(); edited(true); $(g.id+'-on').focus({ preventScroll: true }); } });
+$('gates').addEventListener('click', ev => { const b = ev.target.closest('button'), g = b && gateOf(b); if (!g) return; if (b.dataset.in) { g.s.in = b.dataset.in; form(); edited(true); } if (b.dataset.way) { g.way = b.dataset.way; form(); edited(true); } if (b.dataset.del) { S.gates = S.gates.filter(x => x !== g); form(); edited(true); } });
+$('adds').onclick = ev => { const b = ev.target.closest('button'); if (!b) return; const t = b.dataset.t, n = GATE[t][0]; const g = gateNew(t, n, t === 'lift' || t === 'stairs' ? t : 'both', true); S.gates.push(g); form(); edited(true); $(g.id).scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth', block: 'center' }); };
+$('reset').onclick = () => { const u = S.unit; S = fresh(); S.unit = u; sel = null; form(); edited(true); };
+$('fill').onclick = () => $('form').scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth' });
+$('go').onclick = () => { const v = verdict(), e = v.at && $(v.at); if (e) { e.scrollIntoView({ block: 'center' }); e.focus(); return; } $('top').scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth' }); };
+for (const id of ['furn','gates']) for (const t of ['focusin','focusout']) $(id).addEventListener(t, ev => { hot = t === 'focusin' ? ev.target.id : ''; if (t === 'focusin' && ev.target.matches('input[inputmode]')) ev.target.select(); sketch(); });
+
+// ---------- 小图：跟着数字变，正在填的那条线会亮 ----------
+let hot = ''; const mini = new View($('fc'));
+function sketch() {
+  const z = S.sizes[S.shape], b = SHAPE[S.shape][1].every(f => f[4] || z[f[0]] > 0) && C.furniture(S.shape, Object.fromEntries(Object.entries(z).map(([k, v]) => [k, v || 0])));
+  if (b) { const [L, W, H] = b.size, V = b.parts.map(p => p.v.map(v => [v[0], v[1], v[2]+H/2]));
+    mini.pts = V.flat(); mini.c = [0,0,H/2]; mini.world = []; mini.floor = []; mini.az = .6; mini.el = .42; mini.fit(); mini.zoom = 1.22; mini.begin(); if (mini.W) { mini.shadow(V); mini.solid(b.parts, V, ORANGE, 'rgba(96,30,6,.5)');
+      const g = mini.g, css = getComputedStyle(document.body), ink = css.color, tag = (a, c, t, id, ox, oy) => { const p = mini.proj(a), q = mini.proj(c), on = hot === id; g.strokeStyle = g.fillStyle = on ? '#e4541f' : ink; g.lineWidth = on ? 2.5 : 1; g.beginPath(); g.moveTo(p[0]+ox, p[1]+oy); g.lineTo(q[0]+ox, q[1]+oy); g.stroke(); g.font = (on ? '700 ' : '')+'13px system-ui,sans-serif'; g.textAlign = ox < 0 ? 'right' : 'left'; g.textBaseline = 'middle'; g.fillText(t, (p[0]+q[0])/2+ox*1.7, (p[1]+q[1])/2+oy*1.9); };
+      tag([-L/2,-W/2,0], [L/2,-W/2,0], show(L), 'z-L', 2, 9); tag([-L/2,-W/2,0], [-L/2,W/2,0], show(W), 'z-W', -7, 5); tag([L/2,-W/2,0], [L/2,-W/2,H], show(H), 'z-H', 9, 0); } }
+  for (const g of S.gates) if (g.on && $(g.id+'-map')) map(g, $(g.id+'-map'));
+}
+function map(g, el) {
+  const s = g.s, v = k => s[k] > 0 ? s[k] : 0, W = [], d = []; let x0, y0, x1, y1; // W 墙块，d 尺寸线 [键, x1,y1,x2,y2]；y 朝上
+  if (g.type === 'lift') { const o = s.off == null ? (v('cw')-v('dw'))/2 : v('off'), h = Math.min(v('hall') || 1500, 2200), t = v('wt') || 150; W.push([-250,-t,o,0],[o+v('dw'),-t,v('cw')+250,0],[-90,0,0,v('cd')+90],[v('cw'),0,v('cw')+90,v('cd')+90],[0,v('cd'),v('cw'),v('cd')+90]); if (v('hall')) W.push([-250,-t-h-90,v('cw')+250,-t-h]); d.push(['cw',0,v('cd')*.8,v('cw'),v('cd')*.8],['cd',v('cw')*.24,0,v('cw')*.24,v('cd')*.999],['dw',o,-t/2,o+v('dw'),-t/2]); if (v('hall')) d.push(['hall',v('cw')*.2,-t-h,v('cw')*.2,-t]); if (hot.endsWith('-off')) d.push(['off',0,120,o,120]); }
+  if (g.type === 'stairs') { const r = 1500, f = v('fw'), w = v('lw'), l = v('ld'); W.push([-90,-r,0,l+90],[w,-r,w+90,l+90],[0,l,w,l+90],[f,-r,w-f,0]); for (let y = -250; y > -r; y -= 250) d.push(['',0,y,f,y],['',w-f,y,w,y]); d.push(['fw',0,-620,f,-620],['ld',w*.24,0,w*.24,l],['lw',0,l*.7,w,l*.7],['>',f/2,-1350,f/2,-820],['>',w-f/2,-820,w-f/2,-1350]); }
+  if (g.type === 'corner') { const m = 1700, a = v('a'), b = v('b'); W.push([-90,-m,0,b+90],[0,b,a+m,b+90],[a,-m,a+90,0],[a,-90,a+m,0]); d.push(['a',0,-650,a,-650],['b',a+700,0,a+700,b],['>',a/2,-1550,a/2,-900],['>',a+950,b/2,a+1550,b/2]); }
+  if (g.type === 'door') { const w = v('dw'), D = Math.min(v('D') || 1500, 2600), t = v('wt') || 200, h = s.in === 'hall', A = s.in === 'wall' ? v('A') : 1500, l = h ? (s.hl == null ? (v('hw')-w)/2 : v('hl')) : 900, R = h ? v('hw')-l : w+900; W.push([-900,-t,0,0],[w,-t,w+900,0]); if (v('D')) W.push([-900,-t-D-90,w+900,-t-D]); if (s.in === 'wall') W.push([-900,A,w+900,A+90]); if (h) W.push([-l-90,0,-l,A],[R,0,R+90,A]); d.push(['dw',0,-t/2,w,-t/2],['>',w/2,-t-260-Math.min(500,D*.4),w/2,-t-160]); if (v('D')) d.push(['D',w+450,-t-D,w+450,-t]); if (s.in === 'wall') d.push(['A',w+450,0,w+450,A]); if (h) d.push(['hw',-l,A*.6,R,A*.6]); if (h && hot.endsWith('-hl')) d.push(['hl',-l,200,0,200]); }
+  x0 = Math.min(...W.map(w => w[0])); y0 = Math.min(...W.map(w => w[1]), ...d.map(w => w[2])); x1 = Math.max(...W.map(w => w[2])); y1 = Math.max(...W.map(w => w[3]), 200);
+  if (!(x1 > x0 && y1 > y0)) return; const w = 300, k = Math.min(w/(x1-x0), 250/(y1-y0)), h = (y1-y0)*k, ox = (w-(x1-x0)*k)/2, X = x => (ox+(x-x0)*k).toFixed(1), Y = y => ((y1-y)*k).toFixed(1);
+  el.setAttribute('viewBox', `-4 -4 ${w+8} ${(h+8).toFixed(0)}`);
+  el.innerHTML = W.map(b => `<rect class="w" x="${X(b[0])}" y="${Y(b[3])}" width="${Math.max(0,(b[2]-b[0])*k).toFixed(1)}" height="${Math.max(0,(b[3]-b[1])*k).toFixed(1)}"/>`).join('')+d.map(([n, a, b, c, e]) => { if (n === '') return `<line class="st" x1="${X(a)}" y1="${Y(b)}" x2="${X(c)}" y2="${Y(e)}"/>`; if (n === '>') { const g2 = Math.atan2(-(e-b), c-a)/D; return `<g class="ar"><line x1="${X(a)}" y1="${Y(b)}" x2="${X(c)}" y2="${Y(e)}"/><path d="M-7-5L2 0L-7 5" transform="translate(${X(c)} ${Y(e)}) rotate(${g2.toFixed(0)})"/></g>`; }
+    const on = hot === g.id+'-'+n, vert = a === c, mx = (+X(a)+ +X(c))/2, my = (+Y(b)+ +Y(e))/2; return `<g class="d${on ? ' on' : ''}"><line x1="${X(a)}" y1="${Y(b)}" x2="${X(c)}" y2="${Y(e)}"/>${[[a,b],[c,e]].map(p => vert ? `<line x1="${+X(p[0])-4}" x2="${+X(p[0])+4}" y1="${Y(p[1])}" y2="${Y(p[1])}"/>` : `<line x1="${X(p[0])}" x2="${X(p[0])}" y1="${+Y(p[1])-4}" y2="${+Y(p[1])+4}"/>`).join('')}<text x="${mx}" y="${my}" dy=".35em">${show(s[n])}</text></g>`; }).join('');
+}
+
+// ---------- 复制结果 ----------
+$('copy').onclick = async () => {
+  const v = verdict(), z = S.sizes[S.shape], L = [`搬家计算器：${v.h}`, v.p, '', `家具（${SHAPE[S.shape][0]}，${un()}）：`+SHAPE[S.shape][1].map(f => f[1]+' '+show(z[f[0]])).join('，')+(S.pack ? `，每边包装 ${show(S.pack)}` : '')];
+  for (const g of S.gates) if (g.on) { const r = res(g), c = r && net(r); L.push(`${g.name}：`+GATE[g.type][1].filter(f => f[0] !== 'in' && used(f, g.s) && g.s[f[0]] != null).map(f => f[1]+' '+show(g.s[f[0]])).join('，')+'。'+(r ? c == null || c < 0 ? why(g) : `每边剩 ${more(c)}。` : '')); }
+  if (cur && cur.story && !(net(cur.r) < 0)) { L.push('', '怎么过'+cur.g.name+'：'); cur.story.forEach((x, i) => L.push(`${i+1}. ${x[1]}`)); } L.push('', '按填的尺寸算的，动手前请现场复量。');
+  const t = L.join('\n'); try { await navigator.clipboard.writeText(t); $('copyn').textContent = '已复制'; } catch (e) { const a = $('copyt'); a.hidden = false; a.value = t; a.focus(); a.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (x) {} $('copyn').textContent = ok ? '已复制' : '请长按下面的文字复制'; if (ok) a.hidden = true; }
+};
+
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => sketch()); const tint = new MutationObserver(() => sketch()); tint.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+const peek = new IntersectionObserver(a => { $('bar').classList.toggle('hide', a[0].isIntersecting); }); peek.observe($('cv'));
+
+// ---------- 启动 ----------
+function start(d) { let o = d && d.S; if (!good(o)) { try { o = JSON.parse(localStorage.getItem('mover')); } catch (e) { o = null; } } if (good(o)) { const f = fresh(); S = { ...f, ...o, sizes: { ...f.sizes, ...o.sizes } }; } form(); edited(true); }
+const hotapi = self.claude && self.claude.hot; if (hotapi && hotapi.snapshot) hotapi.snapshot(() => ({ S })); if (hotapi && hotapi.ready) hotapi.ready(start); else start(hotapi && hotapi.data);
+}
+</script>
+</body></html>

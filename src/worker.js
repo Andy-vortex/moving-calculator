@@ -1,0 +1,1 @@
+onmessage = ev => { const j = ev.data; let r; try { r = Core.solve(j.type, j.s, Core.furniture(j.shape, j.z), { up: j.up, tell: t => postMessage({ key: j.key, tell: t }) }); } catch (e) { r = { c: null, err: 1 }; } postMessage({ key: j.key, r }); };
