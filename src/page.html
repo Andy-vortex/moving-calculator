@@ -51,6 +51,7 @@ section{padding-block:28px}
 .in{display:flex;align-items:center;border:1px solid var(--line);border-radius:12px;background:var(--bg);margin-top:3px}.in:focus-within{border-color:#ff7a45;box-shadow:0 0 0 2px #ff7a4540}.in:has([aria-invalid]){border-color:#e11d48}
 .in input{flex:1;width:100%;border:0;background:none;height:46px;padding:0 0 0 12px;font-size:18px;font-weight:600;font-variant-numeric:tabular-nums;outline:none;border-radius:12px}.in input::placeholder{font-weight:400;font-size:15px;color:var(--mut)}.in em{font-style:normal;color:var(--mut);font-size:13px;padding:0 10px 0 4px}
 details.more{margin-top:8px}summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px;list-style:none}summary::-webkit-details-marker{display:none}summary::after{content:"";width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px)}[open]>summary::after{transform:rotate(-135deg) translate(-3px,-3px)}.more summary{color:var(--mut);font-size:15px}
+#unit{border:1px solid var(--hot);border-radius:12px;padding:12px 14px;margin-top:12px}#unit b{color:var(--hot)}#unit p{margin:2px 0 10px}#unit div{display:flex;flex-wrap:wrap;gap:8px}#unit [data-unit=fix]{background:#ff7a45;color:#2b0e02;border-color:transparent;font-weight:700}
 .tip{font-size:14px;color:var(--mut);margin-top:10px}
 .opts{display:grid;gap:12px;margin-top:16px;border-top:1px solid var(--line);padding-top:14px}.opts>label{display:flex;justify-content:space-between;align-items:center;gap:16px}.opts .in{width:120px;flex:none}.opts small{display:block;color:var(--mut);font-size:14px}
 .sw{display:flex;align-items:center;gap:8px;cursor:pointer;min-height:44px}.sw input{position:absolute;opacity:0;width:1px;height:1px}.sw span{width:48px;height:28px;border-radius:99px;background:var(--line);position:relative;transition:background .15s}.sw span::after{content:"";position:absolute;width:22px;height:22px;border-radius:50%;background:#fff;left:3px;top:3px;box-shadow:0 1px 3px #0005;transition:left .15s}.sw input:checked+span{background:#0f766e}.sw input:checked+span::after{left:23px}.sw input:focus-visible+span{outline:3px solid #ff7a45;outline-offset:2px}.sw b{white-space:nowrap;font-weight:400;font-size:14px;color:var(--mut)}
@@ -93,6 +94,7 @@ svg .w{fill:var(--wall)}svg .st{stroke:var(--line);stroke-width:1}svg .d line{st
 <div id="bar" class="hide"><div><b id="barh"></b><span id="barp"></span></div><button id="go">看走法</button></div>
 <noscript><p style="padding:16px"><b>这里不能运行计算。请把文件存下来，用手机或电脑的浏览器打开。</b></p></noscript>
 <script id="core">/*CORE*/</script>
+<script>/*SIZES*/</script>
 <script id="wk" type="text/plain">/*WORKER*/</script>
 <script>/*VIEW*/</script>
 <script>/*APP*/</script>

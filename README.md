@@ -8,6 +8,8 @@
 
 用浏览器打开 `index.html` 就行，不用安装，不用联网。计算全部在本机完成，不上传任何数据。
 
+默认单位是毫米，可以换成厘米。填的数像是用错了单位时（比如按毫米算，沙发总长却填了 220），页面会先提醒，点一下就能改过来。
+
 iPhone 不能直接运行别人发来的网页文件，需要把它放到网上，用链接打开。用 GitHub Pages 发布本仓库的根目录即可。
 
 ## 没有算进去的
@@ -30,10 +32,26 @@ node build.js
 它会重新生成 `index.html`。
 
 - `core.js`：几何和路线计算
+- `sizes.js`：要填的尺寸、常见家具的例子、单位填错的判断
 - `worker.js`：后台计算线程
 - `view.js`：三维画面
 - `app.js`：界面和搬法描述
 - `page.html`：页面结构和样式
+
+### 测试
+
+需要 Node.js 22 或更新的版本，不用安装别的东西，大约一分钟：
+
+```
+node --test test/*.test.js
+```
+
+- `limits.test.js`：和手算得出的极限比
+- `presets.test.js`、`random.test.js`、`random-door.test.js`：把说“能过”的路线逐点重放，用另写的一套墙检查有没有穿过去
+- `units.test.js`：单位填错要提醒，真实尺寸不误报
+- `build.test.js`：`index.html` 和 `src/` 一致
+
+合并请求和推送到 `main` 时，GitHub 会自动跑一遍。
 
 ## 许可
 

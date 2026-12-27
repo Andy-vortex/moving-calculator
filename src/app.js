@@ -2,25 +2,10 @@
 const $ = i => document.getElementById(i), D = Math.PI/180, C = Core, esc = s => String(s).replace(/[&<>"']/g, c => '&#'+c.charCodeAt(0)+';');
 
 // ---------- 要填什么 ----------
-// [键, 名称, 例子, 可不填时的说明, 放进“更多”]
-const SHAPE = {
-  box: ['方正', [['L','长',2000],['W','宽（深）',600],['H','高',800]]],
-  sofa: ['沙发', [['L','总长',2200],['W','总深',900],['H','总高',850],['sh','坐垫离地高',430],['bd','靠背厚',250],['ah','扶手离地高',600,'',1],['aw','扶手宽',180,'',1]]],
-  lsofa: ['L 形', [['L','总长',2800],['W','总进深',1700],['H','总高',850],['sd','沙发段的深',950],['cw','贵妃段的宽',950]]],
-  curve: ['弧形', [['L','两头最远处',2700],['W','总进深',1600],['H','总高',800],['sd','座位的深',1000]]],
-  round: ['圆形', [['L','直径',1200],['H','高',750]]] };
-const PRESET = [
-  ['三人沙发','sofa',{L:2200,W:900,H:850,sh:430,bd:250,ah:600,aw:180}],['贵妃沙发','lsofa',{L:2800,W:1700,H:850,sd:950,cw:950}],['弧形沙发','curve',{L:2700,W:1600,H:800,sd:1000}],
-  ['1.8 米床垫','box',{L:2000,W:1800,H:220}],['大衣柜','box',{L:1800,W:600,H:2200}],['餐桌','box',{L:1600,W:850,H:750}],['圆桌','round',{L:1350,H:750}],
-  ['双开门冰箱','box',{L:910,W:700,H:1780},1],['洗衣机','box',{L:600,W:600,H:850},1],['立式钢琴','box',{L:1500,W:620,H:1250},1]];
-const GATE = {
-  lift: ['电梯', [['dw','门净宽',900],['dh','门净高',2100],['cw','轿厢宽',1600],['cd','轿厢深',1400],['ch','轿厢高',2300],['hall','电梯门外的深度',1800,'不限'],['off','门左边到轿厢左壁',null,'门居中',1],['wt','门套厚',150,'',1]], '站在门口往里看，左右是宽，前后是深。轿厢里有扶手，就量扶手之间。'],
-  stairs: ['楼梯', [['fw','梯段净宽',1150],['ld','转弯平台深',1200],['lw','平台总宽',2500],['cl','平台净高',2600],['cf','梯段净高',2300],['rise','踏步高',165,'',1],['going','踏步宽',280,'',1]], '按每层转 180 度的双跑楼梯算。净宽量到扶手内侧，净高从踏步往正上方量到顶。'],
-  door: ['门', [['dw','门净宽',900],['dh','门净高',2050],['D','门外的深度',1500,'不限'],['in','进门以后','open'],['A','门到对面墙',1500,0,0,'wall'],['hw','过道宽',1200,0,0,'hall'],['hl','门左边到过道左墙',null,'门居中',1,'hall'],['ch','两边净高',2600,'',1],['wt','墙厚',200,'',1]], '净宽要扣掉门扇和门套。门外的深度，是门到对面墙的距离。'],
-  corner: ['拐角', [['a','来的走廊宽',1200],['b','去的走廊宽',1200],['ch','净高',2500]], '按直角拐弯算，量墙面到墙面最窄的地方。'] };
+const { SHAPE, PRESET, GATE, used, limit, slip, mend, trust } = Sizes;
 const INSIDE = { open: '开阔', wall: '正对着墙', hall: '是窄过道' };
 const gateNew = (type, name, way, on, s = {}) => { const o = {}; for (const f of GATE[type][1]) o[f[0]] = f[2]; return { id: 'g'+Math.random().toString(36).slice(2,8), type, name, way, on, s: { ...o, ...s } }; };
-const fresh = () => ({ v: 1, unit: 'mm', shape: 'sofa', sizes: Object.fromEntries(Object.keys(SHAPE).map(k => [k, Object.fromEntries(SHAPE[k][1].map(f => [f[0], f[2]]))])), up: false, pack: 0, eg: true,
+const fresh = () => ({ v: 1, unit: 'mm', shape: 'sofa', sizes: Object.fromEntries(Object.keys(SHAPE).map(k => [k, Object.fromEntries(SHAPE[k][1].map(f => [f[0], f[2]]))])), was: {}, sure: [], up: false, pack: 0, eg: true,
   gates: [gateNew('lift','电梯','lift',true), gateNew('stairs','楼梯','stairs',true), gateNew('door','入户门','both',true,{ dw: 950, dh: 2100 }), gateNew('corner','走廊拐角','both',false), gateNew('door','房间门','both',false,{ dw: 800, D: 1200 })] });
 let S = fresh();
 const good = o => o && o.v === 1 && SHAPE[o.shape] && o.sizes && Array.isArray(o.gates) && o.gates.every(g => GATE[g.type] && g.s && /^g\w+$/.test(g.id));
@@ -32,16 +17,32 @@ const more = c => c >= C.CAP-S.pack ? show(Math.max(0, C.CAP-S.pack))+(S.unit ==
 
 // ---------- 检查填的数 ----------
 const name = (f, g) => (g ? g.name : '家具')+'的“'+f[1]+'”';
-const used = (f, s) => !f[5] || f[5] === s.in;
-function wrong() {
-  const z = S.sizes[S.shape]; for (const f of SHAPE[S.shape][1]) if (!(z[f[0]] >= 20 && z[f[0]] <= 6000) && !(f[4] && z[f[0]] >= 0)) return [name(f)+'还没填对', 'z-'+f[0]];
+const out = (f, v, gate) => { const [a, b] = limit(f, gate); return !(v >= a && v <= b); };
+function wrong() { // [标题, 该去哪一格, 单位填错的话是哪些数]
+  const u = slip(S); if (u) return ['单位好像填错了', 'unit-fix', u];
+  const z = S.sizes[S.shape]; for (const f of SHAPE[S.shape][1]) if (out(f, z[f[0]])) return [name(f)+'还没填对', 'z-'+f[0]];
   if (S.shape === 'sofa' && z.sh >= z.H) return ['坐垫离地高要小于总高', 'z-sh']; if (S.shape === 'sofa' && z.bd >= z.W) return ['靠背厚要小于总深', 'z-bd']; if (S.shape === 'sofa' && z.ah > z.H) return ['扶手离地高不能超过总高', 'z-ah'];
   if (S.shape === 'lsofa' && (z.sd >= z.W || z.cw >= z.L)) return ['沙发段的深要小于总进深，贵妃段的宽要小于总长', 'z-sd']; if (S.shape === 'curve' && z.sd > z.W) return ['座位的深不能超过总进深', 'z-sd'];
-  for (const g of S.gates) { if (!g.on) continue; const s = g.s; for (const f of GATE[g.type][1]) { if (f[0] === 'in' || !used(f, s)) continue; const v = s[f[0]]; if (v == null && f[3]) continue; if (!(v >= (f[0] === 'off' || f[0] === 'hl' ? 0 : 50) && v <= 20000)) return [name(f, g)+'还没填对', g.id+'-'+f[0]]; }
+  for (const g of S.gates) { if (!g.on) continue; const s = g.s; for (const f of GATE[g.type][1]) { if (f[0] === 'in' || !used(f, s)) continue; const v = s[f[0]]; if (v == null && f[3]) continue; if (out(f, v, true)) return [name(f, g)+'还没填对', g.id+'-'+f[0]]; }
     if (g.type === 'lift' && s.dw+(s.off || 0) > s.cw) return [g.name+'的门宽加左边距离，超过了轿厢宽', g.id+'-dw']; if (g.type === 'stairs' && s.fw*2 > s.lw) return [g.name+'的两段梯段加起来，超过了平台总宽', g.id+'-lw'];
     if (g.type === 'door' && s.in === 'hall' && s.dw+(s.hl || 0) > s.hw) return [g.name+'的门宽加左边距离，超过了过道宽', g.id+'-hw']; }
   return S.gates.some(g => g.on) ? null : ['至少要打开一关', ''];
 }
+
+// ---------- 单位填错时的提醒 ----------
+const unitName = u => u === 'cm' ? '厘米' : '毫米', cell = h => h.g ? h.g.id+'-'+h.f[0] : 'z-'+h.f[0];
+const long = mm => mm >= 10000 ? +(mm/1000).toFixed(1)+' 米' : +(mm/10).toFixed(1)+' 厘米';
+function slipText(u) {
+  const h = u.hits.find(x => x.firm), n = u.hits.length-1, back = u.to === 'cm' ? +(h.fix/10).toFixed(1) : Math.round(h.fix);
+  return `${S.unit === u.to ? '' : `现在是按${un()}算的，`}${name(h.f, h.g)}${u.to === 'cm' ? '只有' : '有'} ${long(h.v)}。是想填 ${back} ${unitName(u.to)}吗？${n ? `另外还有 ${n} 个数也像是这样。` : ''}`;
+}
+const slipKeys = (u, id) => `<button data-unit="fix"${id ? ` id="${id}"` : ''}>是，按${unitName(u.to)}算</button>`+(u.hits.some(h => h.bad) ? '' : '<button data-unit="keep">没填错</button>');
+function remind(u) { // 提醒放在填错的那一组数下面
+  let el = $('unit'); if (!u) { if (el) el.remove(); return; }
+  const h = u.hits.find(x => x.firm), text = slipText(u), at = h.g ? $(h.g.id).querySelector('.tip') : $('note'); if (!el) { el = document.createElement('div'); el.id = 'unit'; }
+  if (el.nextElementSibling !== at) at.before(el); if (el.dataset.t === text) return; el.dataset.t = text; el.innerHTML = `<b>单位好像填错了</b><p>${esc(text)}</p><div>${slipKeys(u, 'unit-fix')}</div>`;
+}
+document.addEventListener('click', ev => { const b = ev.target.closest('[data-unit]'), u = b && slip(S); if (!u) return; (b.dataset.unit === 'fix' ? mend : trust)(S, u); form(); edited(true); $('units').querySelector('[aria-pressed=true]').focus({ preventScroll: true }); });
 
 // ---------- 计算：每关一个任务，放到后台线程 ----------
 const memo = new Map(), job = {}; let pool = [], queue = [], inline = false, src = null;
@@ -78,7 +79,7 @@ const RANK = { ok: 4, mid: 3, risk: 2, wait: 1, no: 0 };
 const bestRoute = R => R.slice().sort((a, b) => RANK[b.grade]-RANK[a.grade] || b.v-a.v)[0];
 function why(g) { const r = res(g); if (!r) return ''; const c = net(r); if (r.err) return '这台设备没能算出来，换个浏览器再试。'; if (c == null) return r.proof ? r.proof+'，可以确定过不去。' : '没有找到能过的走法，差得比较多。'; if (c < 0) return `没有找到能过的走法，最好的一种每边还差约 ${big(-c)}。`; return ''; }
 function verdict() {
-  const w = wrong(); if (w) return { k: 'wait', h: w[0], p: '填好以后会自动重新算。', at: w[1] };
+  const w = wrong(); if (w) return { k: 'wait', h: w[0], p: w[2] ? slipText(w[2]) : '填好以后会自动重新算。', at: w[1], u: w[2] };
   const R = routes(), wait = R.some(r => r.wait), b = bestRoute(R), many = R.length > 1; if (b.grade === 'wait') return { k: 'wait', h: '正在算……', p: Object.values(job)[0] || '' };
   const via = many || b.way !== 'both' ? b.name : '', o = R.find(r => r !== b), tail = wait ? '另一条路还在算。' : o ? (o.grade === 'no' ? `${o.name}${b.grade === 'no' ? '也' : ''}过不去${o.worst.type === o.way ? '' : '，卡在'+o.worst.name}。` : `${o.name}${o.grade === 'risk' ? '太紧' : '也行'}，最窄处每边剩 ${more(o.v)}。`) : '';
   if (b.grade === 'no') { const sure = R.every(r => r.gates.some(g => { const x = res(g); return x && x.proof; })); return { k: 'no', b, h: sure ? '这个尺寸进不去' : '没找到能进的走法', p: `${many && b.worst.type !== b.way ? b.name+'，' : ''}卡在${b.worst.name}：${why(b.worst)}${tail}` }; }
@@ -152,9 +153,9 @@ const watch = new ResizeObserver(() => { if (!cur) return; view.fit(); paint(); 
 
 // ---------- 结论区 ----------
 let shownWay = null;
-function status() { const v = verdict(); $('verdict').dataset.k = v.k; $('vh').textContent = v.h; $('vp').textContent = v.p; $('bar').dataset.k = v.k; $('barh').textContent = v.h; $('barp').textContent = S.eg ? '现场尺寸还是示例' : v.k === 'wait' ? (v.at === undefined ? '尺寸改了，自动重算' : '') : v.b ? '卡得最紧：'+v.b.worst.name : ''; return v; }
+function status() { const v = verdict(); remind(v.u); $('go').textContent = v.at ? '去改' : '看走法'; $('verdict').dataset.k = v.k; $('vh').textContent = v.h; $('vp').textContent = v.p; $('bar').dataset.k = v.k; $('barh').textContent = v.h; $('barp').textContent = S.eg ? '现场尺寸还是示例' : v.k === 'wait' ? (v.at === undefined ? '尺寸改了，自动重算' : '') : v.b ? '卡得最紧：'+v.b.worst.name : ''; return v; }
 function cards() {
-  const v = status(); if (wrong()) { $('path').innerHTML = ''; return; } const R = routes(), w = R.find(r => r.gates.some(g => g.id === sel) && r.way === shownWay) || R.find(r => r.gates.some(g => g.id === sel)) || R[0]; shownWay = w.way;
+  const v = status(); if (v.at !== undefined) { $('path').innerHTML = ''; $('ways').innerHTML = v.u ? slipKeys(v.u) : ''; return; } const R = routes(), w = R.find(r => r.gates.some(g => g.id === sel) && r.way === shownWay) || R.find(r => r.gates.some(g => g.id === sel)) || R[0]; shownWay = w.way;
   $('ways').innerHTML = R.length < 2 ? '' : R.map(r => `<button data-w="${r.way}" aria-pressed="${r === w}">${r.name}<i class="${r.grade}">${WORD[r.grade]}</i></button>`).join('');
   $('path').innerHTML = w.gates.map(g => { const r = res(g), k = grade(r), c = r ? net(r) : 0; return `<button data-g="${g.id}" aria-pressed="${g.id === sel}"><span>${esc(g.name)}</span><b class="${k}">${k === 'wait' ? '…' : c == null ? '✕' : c < 0 ? '差 '+show(-c) : c >= C.CAP-S.pack ? show(C.CAP-S.pack)+'+' : show(c)}</b></button>`; }).join('');
   const s = cur && cur.story, r = cur && res(cur.g), bad = r && (net(r) == null || net(r) < 0);
@@ -162,14 +163,14 @@ function cards() {
   if (bad) $('stuck').textContent = why(cur.g)+(r.path ? '动画演示的是最接近的一种走法，变红的地方就是卡点。' : '')+(cur.g.type === 'door' || cur.g.type === 'lift' ? '可以试试拆沙发腿、靠背或门扇，把拆完的尺寸再填一遍。' : '可以试试拆开搬，把拆完的尺寸再填一遍。');
   $('gauge').textContent = r && !bad ? `全程最窄处每边剩 ${more(net(r))}。${{ ok: '正常搬就行。', mid: '慢慢搬，先包好边角。', risk: '在误差范围里，动手前请复量。' }[grade(r)] || ''}` : '';
 }
-$('ways').onclick = ev => { const b = ev.target.closest('button'); if (!b) return; touched = true; shownWay = b.dataset.w; const r = routes().find(x => x.way === shownWay), g = r.gates.find(x => x.type === r.way) || r.gates[0]; open(g); };
+$('ways').onclick = ev => { const b = ev.target.closest('[data-w]'); if (!b) return; touched = true; shownWay = b.dataset.w; const r = routes().find(x => x.way === shownWay), g = r.gates.find(x => x.type === r.way) || r.gates[0]; open(g); };
 $('path').onclick = ev => { const b = ev.target.closest('button'); if (b) { touched = true; open(S.gates.find(g => g.id === b.dataset.g)); } };
 let touched = false;
 function arrived(k) { // 算完一关：先更新正在看的；全算完时，没人点过就切到最值得看的那一关
   const R = routes(), g = S.gates.find(x => x.id === sel && x.on); if (!touched && !R.some(r => r.wait)) { const b = bestRoute(R), t = b.grade === 'no' ? b.worst : b.gates.find(x => x.type === b.way) || b.worst; shownWay = b.way; open(t); return; }
   if (g && key(g) === k) open(g); else cards(); }
 let tm = 0;
-function edited(now) { save(); clearTimeout(tm); touched = false; sketch(); tm = setTimeout(() => { const w = wrong(); for (const e of document.querySelectorAll('[aria-invalid]')) e.removeAttribute('aria-invalid'); if (w) { if (w[1] && $(w[1])) $(w[1]).setAttribute('aria-invalid', true); status(); return; } compute(); const g = S.gates.find(x => x.id === sel && x.on) || S.gates.find(x => x.on); open(g); if (S.gates.every(x => !x.on || res(x))) arrived(''); }, now ? 0 : 650); }
+function edited(now) { save(); clearTimeout(tm); touched = false; sketch(); tm = setTimeout(() => { const w = wrong(); for (const e of document.querySelectorAll('[aria-invalid]')) e.removeAttribute('aria-invalid'); if (w) { for (const id of w[2] ? w[2].hits.map(cell) : [w[1]]) if (id && $(id)) $(id).setAttribute('aria-invalid', true); cards(); return; } compute(); const g = S.gates.find(x => x.id === sel && x.on) || S.gates.find(x => x.on); open(g); if (S.gates.every(x => !x.on || res(x))) arrived(''); }, now ? 0 : 650); }
 
 // ---------- 表单 ----------
 const fld = (id, f, v) => `<label for="${id}"><span>${f[1]}</span><span class="in"><input id="${id}" inputmode="decimal" autocomplete="off" value="${show(v)}" placeholder="${f[3] || ''}"><em>${S.unit}</em></span></label>`;
@@ -187,7 +188,7 @@ const num = t => { t = String(t).trim().replace(/[，,\s]/g, '').replace(/[。�
 const gateOf = el => S.gates.find(g => g.id === (el.closest('.gate') || {}).id);
 $('furn').addEventListener('input', ev => { const id = ev.target.id; if (id.startsWith('z-')) { S.sizes[S.shape][id.slice(2)] = num(ev.target.value); edited(); } if (id === 'pack') { S.pack = Math.max(0, num(ev.target.value) || 0); save(); cards(); if (cur) paint(); } });
 $('up').onchange = () => { S.up = $('up').checked; edited(true); };
-$('presets').onclick = ev => { const b = ev.target.closest('button'); if (!b) return; const p = PRESET[+b.dataset.p]; S.shape = p[1]; Object.assign(S.sizes[S.shape], p[2]); S.up = !!p[3]; form(); edited(true); };
+$('presets').onclick = ev => { const b = ev.target.closest('button'); if (!b) return; const p = PRESET[+b.dataset.p]; S.shape = p[1]; Object.assign(S.sizes[S.shape], p[2]); S.was[S.shape] = p[2]; S.up = !!p[3]; form(); edited(true); };
 $('shapes').onclick = ev => { const b = ev.target.closest('button'); if (!b) return; S.shape = b.dataset.s; form(); edited(true); };
 $('units').onclick = ev => { const b = ev.target.closest('button'); if (!b) return; S.unit = b.dataset.u; save(); if (cur) { cur.story = cur.r && cur.r.path ? story(cur) : null; } form(); cards(); if (cur) frame(); };
 $('gates').addEventListener('input', ev => { const g = gateOf(ev.target), k = ev.target.id.split('-')[1]; if (!g || k === 'on') return; if (k === 'name') { g.name = ev.target.value.trim() || GATE[g.type][0]; if (cur && cur.g === g && cur.r && cur.r.path) cur.story = story(cur); save(); cards(); return; } g.s[k] = num(ev.target.value); S.eg = false; edited(); });
