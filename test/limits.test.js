@@ -1,5 +1,5 @@
 // 和手算得出的极限比
-const test = require('node:test'), assert = require('node:assert/strict'), { solve, fits, depth, NAME, cab, flight } = require('./lib/replay.js');
+const test = require('node:test'), assert = require('node:assert/strict'), { C, solve, fits, depth, replay, NAME, cab, flight } = require('./lib/replay.js');
 
 // 立着的箱子（长 L、厚 w）过直角弯：转到 t 角时最长 (a·cos t + b·sin t - w) / (sin t·cos t)，取各角度里最短的
 const longest = (a, b, w) => { let m = 1e9; for (let i = 1; i < 9000; i++) { const t = i/9000*Math.PI/2, s = Math.sin(t), c = Math.cos(t); m = Math.min(m, (a*c+b*s-w)/(s*c)); } return m; };
@@ -35,6 +35,22 @@ for (const [type, k, yes, no, s, z] of [
   ['corner', 'ch', 1040, 960, { a: 1300, b: 1300 }, low],
   ['stairs', 'fw', 1000, 880, { ...flight, ld: 1700 }, { L: 1000, W: 920, H: 600 }], ['stairs', 'cl', 2050, 1440, flight, tall], ['stairs', 'cf', 1400, 1120, flight, cube], ['stairs', 'ld', 1200, 650, { ...flight, fw: 850 }, { L: 900, W: 700, H: 800 }]
 ]) test(`${NAME[type]}：只差“${k}”，${yes} 能过，${no} 过不去`, () => { assert.ok(fits(solve(type, { ...s, [k]: yes }, 'box', z, true)), `${k}=${yes} 应该能过`); assert.ok(!fits(solve(type, { ...s, [k]: no }, 'box', z, true)), `${k}=${no} 应该过不去`); });
+
+// 轿厢很窄，家具只能直着进、掉不了头：前后每边的余量就是（轿厢深 - 家具长）÷ 2。整个进去才关得上门，尾部露在门口的不算能过
+for (const [cd, cw, shape] of [[1100,960,'box'],[1400,1100,'box'],[1400,1100,'sofa'],[1700,1200,'box']]) test(`电梯深 ${cd}，${shape === 'box' ? '箱子' : '沙发'}长短差几毫米：结论和每边的数都对`, () => {
+  const s = { ...cab, cd, cw, ch: 1000, hall: 2000 };
+  for (const over of [-60,-30,-10,-4,4,10,20,40,60,100]) {
+    const z = { L: cd+over, W: 700, H: 850, ...(shape === 'sofa' && { sh: 430, bd: 250, ah: 600, aw: 180 }) }, r = solve('lift', s, shape, z, true), side = -over/2, info = `长 ${z.L}：每边应该是 ${side}，算出 ${r.c}`;
+    assert.equal(fits(r), over < 0, info); assert.ok(Math.abs(r.c-side) <= 3, info); if (over < 0) replay('lift', s, shape, z, r);
+    const x = C.place(C.furniture(shape, z), C.pose(C.furniture(shape, z), r.k, C.env('lift', s, C.furniture(shape, z)), r.path[r.path.length-1])).flat().map(p => p[0]); assert.ok(Math.abs(Math.min(...x)-side) <= 3 && Math.abs(cd-Math.max(...x)-side) <= 3, '动画最后应该停在前后正中，'+info);
+  }
+});
+
+test('家具和电梯门外的深度差不多长：说能过的，一开始就整个在门外', () => {
+  const s = { ...cab, cw: 960, cd: 1900, ch: 1000, hall: 1400 }; let n = 0; // 比门外深度长一点也可能斜着转进来，所以不查数，只重放
+  for (const over of [-40,-10,-4,4,10,40]) for (const W of [850,880]) { const z = { L: 1400+over, W, H: 850 }, r = solve('lift', s, 'box', z, true); if (fits(r)) { n++; replay('lift', s, 'box', z, r); } else assert.ok(over > 0, JSON.stringify(z)+' 直着推就能进'); }
+  assert.ok(n >= 6);
+});
 
 test('检查用的墙本身会报警', () => {
   assert.ok(depth('door', { dw: 900, dh: 2100, D: 0, in: 'open', ch: 2600, wt: 200 }, [-50, -100, 500]) > 40); assert.ok(depth('corner', { a: 1200, b: 1200, ch: 2500 }, [1300, -200, 500]) > 90);

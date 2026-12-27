@@ -330,18 +330,21 @@ svg .w{fill:var(--wall)}svg .st{stroke:var(--line);stroke-width:1}svg .d line{st
   const span = (a, b) => { let s = Math.hypot(a[0]-b[0], a[1]-b[1]); for (let i = 2; i < a.length; i++) s += Math.abs(a[i]-b[i])*12; return s; };
   function seg(mt, a, b, step, stop = -1e9) { const n = Math.ceil(span(a,b)/step); let m = 1e9; for (let i = 0; i <= n; i++) { const g = mt(mix(a, b, n ? i/n : 0), m); if (g < m) { m = g; if (m < stop) return m; } } return m; }
   const least = (mt, path, step = 8) => { let m = 1e9; for (let i = 0; i+1 < path.length; i++) m = Math.min(m, seg(mt, path[i], path[i+1], step)); return m; };
+  // 电梯的起点和终点要整个在门外、整个在轿厢里，不能靠卡在门洞里多占几毫米。终点停在轿厢前后正中，
+  // 起点停在门外正中（门外很深就离门近一点），这样离墙的余量就是前后每边的余量
+  const settle = (b, k, e, q, end) => { rot(b, k, q[2], q[3], q[4]); return [end ? (e.cd-b.x0-b.x1)/2 : -e.wt-b.x1-Math.min(CAP, (e.hall-b.x1+b.x0)/2), ...q.slice(1)]; };
   function refine(b, k, e, path, c, ms, up, may) {
-    const mt = meter(b, k, e); let s = 7; const rnd = () => (s = (s*16807)%2147483647)/2147483647; path = path.slice(); const t1 = Date.now();
+    const mt = meter(b, k, e); let s = 7; const rnd = () => (s = (s*16807)%2147483647)/2147483647; path = path.slice(); if (e.mode === 0) path = [settle(b, k, e, path[0], false), ...path, settle(b, k, e, path[path.length-1], true)]; const t1 = Date.now();
     for (let n = 0; n < 500 && path.length > 2 && Date.now()-t1 < ms*.5; n++) { let i = Math.floor(rnd()*path.length), j = Math.floor(rnd()*path.length); if (i > j) [i,j] = [j,i]; if (j-i < 2) continue; if (seg(mt, path[i], path[j], 25, c-4) >= c-4) path.splice(i+1, j-i-1); }
     const p = path.map(q => q.slice()), n = p.length, sg = []; for (let i = 0; i+1 < n; i++) sg.push(seg(mt, p[i], p[i+1], 14));
     const can = (q, j) => {
-      if (e.mode === 0) return (!may || may(k, q[2], q[3])) && j > 0 && j < n-1; if (may && !may(k, q[3], 0)) return false; if (j > 0 && j < n-1) return true;
+      if (e.mode === 0) return !may || may(k, q[2], q[3]); if (may && !may(k, q[3], 0)) return false; if (j > 0 && j < n-1) return true;
       const t = turn(shape(b, k, q[3]), q[2]); if (!lies(b, k, e, q[3], q[2], j ? 1 : 0, up)) return false; return j ? leave(e, t, q[0], q[1]) : enter(e, t, q[0], q[1]);
     };
     const t0 = Date.now(), fix = e.mode && path.every(q => q[3] === path[0][3]);
     while (Date.now()-t0 < ms && Math.min(...sg) < CAP) {
       const m = Math.min(...sg), at = sg.indexOf(m); let j = at+(rnd() > .5 ? 1 : 0); if (rnd() > .8) j = Math.floor(rnd()*n);
-      const w = [1,.3,.08][Math.floor(rnd()*3)], q = p[j].map((v, i) => fix && i === 3 ? v : v+(rnd()-.5)*w*(i < 2 ? 160 : 14)); if (!can(q, j)) continue;
+      const w = [1,.3,.08][Math.floor(rnd()*3)]; let q = p[j].map((v, i) => fix && i === 3 ? v : v+(rnd()-.5)*w*(i < 2 ? 160 : 14)); if (!can(q, j)) continue; if (e.mode === 0 && (!j || j === n-1)) q = settle(b, k, e, q, j > 0);
       const o = Math.min(j ? sg[j-1] : 999, j < n-1 ? sg[j] : 999), lim = Math.min(o, m+15)-10, a = j ? seg(mt, p[j-1], q, 14, lim) : 999, z = j < n-1 && a >= lim ? seg(mt, q, p[j+1], 14, lim) : a < lim ? -1e9 : 999, v = Math.min(a, z);
       if (v > o || v > m+15 && v >= o-10 && rnd() > .3) { p[j] = q; if (j) sg[j-1] = a; if (j < n-1) sg[j] = z; }
     }

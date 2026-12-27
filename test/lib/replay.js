@@ -26,15 +26,14 @@ function depth(type, s, [x, y, z]) {
   const f = (x < s.lw/2 ? -1 : 1)*k*(y-s.ld); return Math.max(f-z, z-f-s.cf, -x, x-s.lw, Math.min(x-s.fw, s.lw-s.fw-x)); // 左边下段，右边上段
 }
 // 家具是不是已经整个在起点那边、终点那边
-const began = (type, s, P) => P.every(([x, y]) => type === 'lift' ? x <= -s.wt : type === 'stairs' ? y >= s.ld && x <= s.lw/2 : type === 'corner' ? y <= 0 : y <= -s.wt);
-// near：剩不到 2 厘米时页面会说“没把握”，这时电梯里的家具可能还露出轿厢门口一点
-const ended = (type, s, P, near) => P.every(([x, y]) => type === 'lift' ? x >= -near : type === 'stairs' ? y >= s.ld && x >= s.lw/2 : type === 'corner' ? x >= s.a : y >= 0);
+const began = (type, s, P) => P.every(([x, y]) => type === 'lift' ? x <= -s.wt+.5 : type === 'stairs' ? y >= s.ld && x <= s.lw/2 : type === 'corner' ? y <= 0 : y <= -s.wt);
+const ended = (type, s, P) => P.every(([x, y]) => type === 'lift' ? x >= -.5 : type === 'stairs' ? y >= s.ld && x >= s.lw/2 : type === 'corner' ? x >= s.a : y >= 0);
 function replay(type, s, shape, z, r) {
   const b = C.furniture(shape, z), e = C.env(type, s, b), F = C.dense(r.path, 200), info = JSON.stringify({ type, s, shape, z, c: r.c }); let worst = -1e9;
   F.forEach((q, n) => { const P = C.place(b, C.pose(b, r.k, e, q)), all = P.flat();
-    if (!n) assert.ok(began(type, s, all), '起点不在外面 '+info); if (n === F.length-1) assert.ok(ended(type, s, all, r.c < 20 ? 15 : .5), '终点没到里面 '+info);
+    if (!n) assert.ok(began(type, s, all), '起点不在外面 '+info); if (n === F.length-1) assert.ok(ended(type, s, all), '终点没到里面 '+info);
     b.parts.forEach((p, i) => { for (let j = 0; j < p.E.length; j += 2) { const A = P[i][p.E[j]], B = P[i][p.E[j+1]]; for (let f = 0; f <= 20; f++) worst = Math.max(worst, depth(type, s, A.map((v, x) => v+(B[x]-v)*f/20))); } }); });
   assert.ok(worst <= 3, `说能过，但重放时穿进墙里 ${worst.toFixed(1)} 毫米 `+info); // 3 毫米以内是取样和取整的误差
 }
 
-module.exports = { solve, fits, depth, replay, NAME, cab, flight };
+module.exports = { C, solve, fits, depth, replay, NAME, cab, flight };
