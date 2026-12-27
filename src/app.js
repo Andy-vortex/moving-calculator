@@ -77,7 +77,7 @@ function routes() {
 }
 const RANK = { ok: 4, mid: 3, risk: 2, wait: 1, no: 0 };
 const bestRoute = R => R.slice().sort((a, b) => RANK[b.grade]-RANK[a.grade] || b.v-a.v)[0];
-function why(g) { const r = res(g); if (!r) return ''; const c = net(r); if (r.err) return '这台设备没能算出来，换个浏览器再试。'; if (c == null) return r.proof ? r.proof+'，可以确定过不去。' : '没有找到能过的走法，差得比较多。'; if (c < 0) return `没有找到能过的走法，最好的一种每边还差约 ${big(-c)}。`; return ''; }
+function why(g, r = res(g)) { if (!r) return ''; const c = net(r); if (r.err) return '这台设备没能算出来，换个浏览器再试。'; if (c == null) return r.proof ? r.proof+'，可以确定过不去。' : '没有找到能过的走法，差得比较多。'; if (c < 0) return `没有找到能过的走法，最好的一种每边还差约 ${big(-c)}。`; return ''; }
 function verdict() {
   const w = wrong(); if (w) return { k: 'wait', h: w[0], p: w[2] ? slipText(w[2]) : '填好以后会自动重新算。', at: w[1], u: w[2] };
   const R = routes(), wait = R.some(r => r.wait), b = bestRoute(R), many = R.length > 1; if (b.grade === 'wait') return { k: 'wait', h: '正在算……', p: Object.values(job)[0] || '' };
@@ -111,11 +111,13 @@ const view = new View($('cv')), ORANGE = [255,120,72], RED = [232,46,84]; let cu
 const at = (f, t) => { const x = t*(f.length-1), i = Math.max(0, Math.min(f.length-2, Math.floor(x))); return C.mix(f[i], f[i+1] || f[i], x-i); };
 function open(g, keep) {
   const r = res(g), k = key(g); sel = g.id; if (cur && cur.key === k && cur.g === g && cur.r === r) { cards(); return; }
-  stop(); const b = C.furniture(S.shape, S.sizes[S.shape]), e = C.env(g.type, clean(g), b); cur = { key: k, g, r, b, e, k: r && r.k != null ? r.k : 1, yaw: e.mode === 0 ? 4 : 2 }; cur.mt = C.meter(b, cur.k, e); hand = null; $('own').setAttribute('aria-pressed', false); $('hand').hidden = true;
+  stop(); const b = C.furniture(S.shape, S.sizes[S.shape]), e = C.env(g.type, clean(g), b); cur = { key: k, unit: S.unit, g, r, b, e, k: r && r.k != null ? r.k : 1, yaw: e.mode === 0 ? 4 : 2 }; cur.mt = C.meter(b, cur.k, e); hand = null; $('own').setAttribute('aria-pressed', false); $('hand').hidden = true;
   if (r && r.path) { cur.frames = C.dense(r.path, 420); cur.story = story(cur); }
   else { const y = e.mode === 0 ? [-e.wt-b.size[0]/2-150, e.dl+e.dw/2, 0, 0, 0] : e.mode === 1 ? [e.fw/2, e.ld+b.size[0]/2+100, 90, -30] : e.kind === 'corner' ? [e.a/2, -b.size[0]/2-150, 90, 0] : [e.dw/2, -e.wt-b.size[0]/2-150, 90, 0]; cur.frames = [y, y]; cur.story = null; }
   Scene.scene(view, e, 2*b.R); if (!keep) { tNow = 0; $('t').value = 0; } look('iso'); cards(); frame();
 }
+// 步骤是写好的文字，换了单位要重写。返回有没有重写
+function reword() { if (!cur || cur.unit === S.unit) return false; cur.unit = S.unit; if (cur.story) cur.story = story(cur); return true; }
 function look(k) { [view.az, view.el] = view.home[k]; view.zoom = 1; view.fit(); for (const b of $('views').children) b.setAttribute('aria-pressed', b.dataset.v === k); if (cur) paint(); }
 function paint() {
   if (!cur) return; const q = hand || at(cur.frames, tNow), f = C.pose(cur.b, cur.k, cur.e, q), P = C.place(cur.b, f), c = cur.mt(q), bad = c < -.5;
@@ -124,7 +126,13 @@ function paint() {
   const n = c-S.pack, seen = cur.r && cur.r.path || hand; $('gap').textContent = !seen ? '–' : n <= -60 ? '撞上了' : n < 0 ? '差 '+show(-n) : c >= 150 ? show(150)+'+' : show(n); $('gap').className = seen && n < 0 ? 'bad' : ''; $('gapn').textContent = !seen ? '没有找到能过的走法' : n < 0 ? un()+'，此刻每边不够' : un()+'，此刻每边最少剩'; $('tall').textContent = seen ? '此刻高 '+show(ext(P).hi[2]-ext(P).lo[2]) : '';
 }
 function trail() { if (!cur.trail) { cur.trail = []; for (let i = 0; i <= 9; i++) cur.trail.push(Scene.hull(C.place(cur.b, C.pose(cur.b, cur.k, cur.e, at(cur.frames, i/9))).flat().map(p => [p[0],p[1]])).map(p => [p[0],p[1],0])); } for (const h of cur.trail) view.fill(h, null, 'rgba(255,150,110,.28)', 1); }
-function frame() { paint(); const s = cur.story; let i = -1; if (s && !hand) s.forEach((x, j) => { if (tNow >= x[0]-1e-6) i = j; }); [...$('steps').children].forEach((l, j) => l.toggleAttribute('data-now', j === i)); $('cap').textContent = hand ? '现在由你来挪。按住家具可以直接拖。碰到墙、门框或天花板，它会变红。' : s ? s[i][1] : cur.r ? '算不出能过的走法。可以点“自己挪”试试看卡在哪里。' : '正在找走法……'; }
+const HAND = '现在由你来挪。按住家具可以直接拖。碰到墙、门框或天花板，它会变红。';
+function frame() { paint(); dial($('t')); const s = cur.story; let i = -1; if (s && !hand) s.forEach((x, j) => { if (tNow >= x[0]-1e-6) i = j; }); [...$('steps').children].forEach((l, j) => l.toggleAttribute('data-now', j === i)); $('cap').textContent = hand ? HAND : s ? s[i][1] : cur.r ? '算不出能过的走法。可以点“自己挪”试试看卡在哪里。' : '正在找走法……'; }
+// 滑杆的橙色一段画到圆钮为止
+function dial(el) { el.parentNode.style.setProperty('--p', (el.value-el.min)/(el.max-el.min)); }
+// 说明按最长的那一步留好高度，播放时下面的东西就不会上下跳
+let capFor = '';
+function capRoom() { const el = $('cap'), all = [HAND, ...(cur && cur.story || []).map(x => x[1])], k = el.clientWidth+all.join(); if (k === capFor) return; capFor = k; const now = el.textContent; el.style.minHeight = ''; let h = 0; for (const t of all) { el.textContent = t; h = Math.max(h, Math.ceil(el.getBoundingClientRect().height)); } el.textContent = now; el.style.minHeight = h+'px'; }
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 function stop() { cancelAnimationFrame(raf); raf = 0; $('play').textContent = '播放'; }
 $('play').onclick = () => { if (raf) return stop(); if (!cur || !cur.story) return; leaveHand(); if (tNow >= 1) tNow = 0; $('play').textContent = '暂停'; let last = performance.now(); const long = Math.min(15000, Math.max(7000, cur.story.length*2800))*(calm.matches ? 2 : 1); const go = n => { tNow = Math.min(1, tNow+Math.max(0, n-last)/long); last = n; $('t').value = tNow*1000; frame(); if (tNow < 1) raf = requestAnimationFrame(go); else stop(); }; raf = requestAnimationFrame(go); };
@@ -135,33 +143,47 @@ $('steps').onclick = ev => { const b = ev.target.closest('button'); if (!b || !c
 // ---------- 自己挪 ----------
 const wrap = v => ((v+180)%360+360)%360-180;
 function leaveHand() { if (!hand) return; hand = null; $('hand').hidden = true; $('own').setAttribute('aria-pressed', false); if (cur.k0 != null) { cur.k = cur.k0; cur.mt = C.meter(cur.b, cur.k, cur.e); } }
-$('own').onclick = () => { if (!cur) return; if (hand) { leaveHand(); frame(); return; } stop(); cur.k0 = cur.k; hand = at(cur.frames, tNow).slice(); $('own').setAttribute('aria-pressed', true); $('hand').hidden = false; sliders(); frame(); };
-function sliders() { const l = cur.e.mode === 0; $('turns').innerHTML = (l ? [['转向',4,180],['一头抬高',2,180],['往旁边倒',3,90]] : [['转向',2,180],['一头抬高',3,180]]).map(([n,i,m]) => `<label>${n}<input type="range" id="h-${i}" min="${-m}" max="${m}" step="1" value="${Math.round(i === 3 && l ? hand[i] : wrap(hand[i]))}"></label>`).join(''); }
-$('turns').oninput = ev => { hand[+ev.target.id.slice(2)] = +ev.target.value; frame(); };
-$('poses').onclick = ev => { const b = ev.target.closest('button'); if (!b || !hand) return; const [k, p] = b.dataset.p.split(',').map(Number), l = cur.e.mode === 0; cur.k = k; cur.mt = C.meter(cur.b, k, cur.e); hand[l ? 2 : 3] = p; if (l) hand[3] = 0; sliders(); frame(); };
+$('own').onclick = () => { if (!cur) return; if (hand) { leaveHand(); frame(); return; } stop(); cur.k0 = cur.k; hand = at(cur.frames, tNow).slice(); cur.room = Scene.room(view.pts, ext(C.place(cur.b, C.pose(cur.b, cur.k, cur.e, hand)))); $('own').setAttribute('aria-pressed', true); $('hand').hidden = false; sliders(); frame(); };
+function sliders() { const l = cur.e.mode === 0; $('turns').innerHTML = (l ? [['转向',4,180],['一头抬高',2,180],['往旁边倒',3,90]] : [['转向',2,180],['一头抬高',3,180]]).map(([n,i,m]) => `<label>${n}<span class="rg mid"><input type="range" id="h-${i}" min="${-m}" max="${m}" step="1" value="${Math.round(i === 3 && l ? hand[i] : wrap(hand[i]))}"></span></label>`).join(''); for (const el of $('turns').querySelectorAll('input')) dial(el); }
+// 自己挪的时候，家具不能拖出现场
+function keep() { const [x, y] = Scene.back(cur.room, ext(C.place(cur.b, C.pose(cur.b, cur.k, cur.e, hand)))); hand[0] += x; hand[1] += y; }
+$('turns').oninput = ev => { hand[+ev.target.id.slice(2)] = +ev.target.value; dial(ev.target); keep(); frame(); };
+$('poses').onclick = ev => { const b = ev.target.closest('button'); if (!b || !hand) return; const [k, p] = b.dataset.p.split(',').map(Number), l = cur.e.mode === 0; cur.k = k; cur.mt = C.meter(cur.b, k, cur.e); hand[l ? 2 : 3] = p; if (l) hand[3] = 0; keep(); sliders(); frame(); };
 { const cv = $('cv'), pts = new Map(); let grab = null, pinch = 0; const xy = ev => { const r = cv.getBoundingClientRect(); return [ev.clientX-r.left, ev.clientY-r.top]; };
   cv.onpointerdown = ev => { cv.setPointerCapture?.(ev.pointerId); pts.set(ev.pointerId, xy(ev)); grab = null; if (hand && pts.size === 1) { const h = view.hit(...xy(ev)); if (h) grab = { z: h[2], x: h[0]-hand[0], y: h[1]-hand[1] }; } };
   cv.onpointermove = ev => { const p = pts.get(ev.pointerId); if (!p || !cur) return; const n = xy(ev), dx = n[0]-p[0], dy = n[1]-p[1]; pts.set(ev.pointerId, n);
     if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0]-b[0], a[1]-b[1]); if (pinch) view.zoom = Math.min(1.6, Math.max(.35, view.zoom*pinch/d)); pinch = d; paint(); return; }
-    if (grab) { const v = view.plane(n[0], n[1], grab.z); if (v) { hand[0] = v[0]-grab.x; hand[1] = v[1]-grab.y; frame(); } return; }
+    if (grab) { const v = view.plane(n[0], n[1], grab.z); if (v) { hand[0] = v[0]-grab.x; hand[1] = v[1]-grab.y; keep(); frame(); } return; }
     view.az += dx*.008; view.el = Math.min(1.52, Math.max(.03, view.el+dy*.006)); for (const b of $('views').children) b.setAttribute('aria-pressed', false); paint(); };
   cv.onpointerup = cv.onpointercancel = ev => { pts.delete(ev.pointerId); pinch = 0; grab = null; };
   cv.addEventListener('touchmove', ev => { if (grab || ev.touches.length > 1) ev.preventDefault(); }, { passive: false });
   cv.addEventListener('wheel', ev => { if (!ev.ctrlKey) return; ev.preventDefault(); view.zoom = Math.min(1.6, Math.max(.35, view.zoom*(1+ev.deltaY*.01))); paint(); }, { passive: false });
   cv.onkeydown = ev => { const k = { ArrowLeft: [-.12,0], ArrowRight: [.12,0], ArrowUp: [0,.08], ArrowDown: [0,-.08] }[ev.key]; if (!k) return; ev.preventDefault(); view.az += k[0]; view.el = Math.min(1.52, Math.max(.03, view.el+k[1])); paint(); }; }
-const watch = new ResizeObserver(() => { if (!cur) return; view.fit(); paint(); }); watch.observe($('cv'));
+// 改下面的尺寸时，上面的结论会变高变矮。Safari 不会自己稳住位置，手下的开关和格子就会跑开，这里补上
+if (!(self.CSS && CSS.supports && CSS.supports('overflow-anchor', 'auto'))) { let was = 0; new ResizeObserver(() => { const r = $('left').getBoundingClientRect(), d = r.height-was, first = !was; was = r.height; if (!first && d && r.bottom-d < innerHeight/2 && getComputedStyle($('left')).position !== 'sticky') scrollBy(0, d); }).observe($('left')); }
+const watch = new ResizeObserver(() => { for (const i of ['path','presets']) edge($(i)); if (!cur) return; view.fit(); paint(); capRoom(); }); watch.observe($('cv'));
+// 左右滑的一排：哪头还有没露出来的，哪头就淡出
+function edge(el) { const l = Math.max(0, el.scrollLeft), r = Math.max(0, el.scrollWidth-el.clientWidth-l); el.style.setProperty('--l', Math.min(24, l)+'px'); el.style.setProperty('--r', Math.min(24, r)+'px'); }
+for (const i of ['path','presets']) $(i).addEventListener('scroll', () => edge($(i)), { passive: true });
 
 // ---------- 结论区 ----------
 let shownWay = null;
 function status() { const v = verdict(); remind(v.u); $('go').textContent = v.at ? '去改' : '看走法'; $('verdict').dataset.k = v.k; $('vh').textContent = v.h; $('vp').textContent = v.p; $('bar').dataset.k = v.k; $('barh').textContent = v.h; $('barp').textContent = S.eg ? '现场尺寸还是示例' : v.k === 'wait' ? (v.at === undefined ? '尺寸改了，自动重算' : '') : v.b ? '卡得最紧：'+v.b.worst.name : ''; return v; }
+let shownGate = null;
 function cards() {
-  const v = status(); if (v.at !== undefined) { $('path').innerHTML = ''; $('ways').innerHTML = v.u ? slipKeys(v.u) : ''; return; } const R = routes(), w = R.find(r => r.gates.some(g => g.id === sel) && r.way === shownWay) || R.find(r => r.gates.some(g => g.id === sel)) || R[0]; shownWay = w.way;
+  const v = status(), moved = reword(); if (!$('copyt').hidden) $('copyt').value = result();
+  if (v.at !== undefined) { $('path').innerHTML = ''; $('ways').innerHTML = v.u ? slipKeys(v.u) : ''; if (moved) { detail(cur.r); frame(); } return; }
+  const R = routes(), w = R.find(r => r.gates.some(g => g.id === sel) && r.way === shownWay) || R.find(r => r.gates.some(g => g.id === sel)) || R[0]; shownWay = w.way;
   $('ways').innerHTML = R.length < 2 ? '' : R.map(r => `<button data-w="${r.way}" aria-pressed="${r === w}">${r.name}<i class="${r.grade}">${WORD[r.grade]}</i></button>`).join('');
   $('path').innerHTML = w.gates.map(g => { const r = res(g), k = grade(r), c = r ? net(r) : 0; return `<button data-g="${g.id}" aria-pressed="${g.id === sel}"><span>${esc(g.name)}</span><b class="${k}">${k === 'wait' ? '…' : c == null ? '✕' : c < 0 ? '差 '+show(-c) : c >= C.CAP-S.pack ? show(C.CAP-S.pack)+'+' : show(c)}</b></button>`; }).join('');
-  const s = cur && cur.story, r = cur && res(cur.g), bad = r && (net(r) == null || net(r) < 0);
+  if (shownGate !== sel) { shownGate = sel; const b = $('path').querySelector('[aria-pressed=true]'); if (b) { const p = $('path').getBoundingClientRect(), q = b.getBoundingClientRect(); $('path').scrollLeft += Math.min(0, q.left-p.left-24) || Math.max(0, q.right-p.right+24); } } // 选中的那一关要看得见
+  edge($('path')); detail(cur && res(cur.g)); if (moved) frame();
+}
+function detail(r) { // 正在看的这一关：步骤、最窄处、卡在哪里
+  const s = cur && cur.story, bad = r && (net(r) == null || net(r) < 0);
   $('how').textContent = !cur ? '' : bad ? cur.g.name+'卡在哪里' : '怎么过'+cur.g.name; $('steps').innerHTML = s && !bad ? s.map((x, i) => `<li><button data-i="${i}">${esc(x[1])}</button></li>`).join('') : ''; $('stuck').hidden = !bad;
-  if (bad) $('stuck').textContent = why(cur.g)+(r.path ? '动画演示的是最接近的一种走法，变红的地方就是卡点。' : '')+(cur.g.type === 'door' || cur.g.type === 'lift' ? '可以试试拆沙发腿、靠背或门扇，把拆完的尺寸再填一遍。' : '可以试试拆开搬，把拆完的尺寸再填一遍。');
-  $('gauge').textContent = r && !bad ? `全程最窄处每边剩 ${more(net(r))}。${{ ok: '正常搬就行。', mid: '慢慢搬，先包好边角。', risk: '在误差范围里，动手前请复量。' }[grade(r)] || ''}` : '';
+  if (bad) $('stuck').textContent = why(cur.g, r)+(r.path ? '动画演示的是最接近的一种走法，变红的地方就是卡点。' : '')+(cur.g.type === 'door' || cur.g.type === 'lift' ? '可以试试拆沙发腿、靠背或门扇，把拆完的尺寸再填一遍。' : '可以试试拆开搬，把拆完的尺寸再填一遍。');
+  $('gauge').textContent = r && !bad ? `全程最窄处每边剩 ${more(net(r))}。${{ ok: '正常搬就行。', mid: '慢慢搬，先包好边角。', risk: '在误差范围里，动手前请复量。' }[grade(r)] || ''}` : ''; capRoom();
 }
 $('ways').onclick = ev => { const b = ev.target.closest('[data-w]'); if (!b) return; touched = true; shownWay = b.dataset.w; const r = routes().find(x => x.way === shownWay), g = r.gates.find(x => x.type === r.way) || r.gates[0]; open(g); };
 $('path').onclick = ev => { const b = ev.target.closest('button'); if (b) { touched = true; open(S.gates.find(g => g.id === b.dataset.g)); } };
@@ -182,7 +204,7 @@ function form() {
   $('size').innerHTML = group(SHAPE[S.shape][1], 'z-', S.sizes[S.shape]); $('note').textContent = { sofa: '拆了靠背或扶手再搬，就填拆完的尺寸。', lsofa: '能拆成两段的，分开各算一次。', curve: '能拆成几段的，分开各算一次。' }[S.shape] || '';
   $('up').checked = S.up; $('pack').value = show(S.pack); $('packu').textContent = S.unit;
   $('gates').innerHTML = S.gates.map(g => { const [, fs, tip] = GATE[g.type]; return `<li id="${g.id}" class="gate${g.on ? '' : ' off'}"><div class="gh"><input class="gn" id="${g.id}-name" value="${esc(g.name)}" maxlength="10" aria-label="这一关的名字"><label class="sw"><input type="checkbox" id="${g.id}-on" ${g.on ? 'checked' : ''}><span></span><b>要过</b></label></div>${g.on ? `<div class="gb"><svg id="${g.id}-map" role="img" aria-label="${esc(g.name)}俯视图"></svg><div>${g.type === 'door' ? `<div class="pick" role="group" aria-label="进门以后">进门以后<div class="seg">${Object.keys(INSIDE).map(k => `<button data-in="${k}" aria-pressed="${g.s.in === k}">${INSIDE[k]}</button>`).join('')}</div></div>` : ''}${group(fs.filter(f => f[0] !== 'in' && used(f, g.s)), g.id+'-', g.s)}<p class="tip">${tip}</p>${g.type === 'door' || g.type === 'corner' ? `<div class="pick" role="group" aria-label="哪条路要过">哪条路要过<div class="seg">${[['both','都要'],['lift','走电梯时'],['stairs','走楼梯时']].map(([k, n]) => `<button data-way="${k}" aria-pressed="${g.way === k}">${n}</button>`).join('')}</div></div>` : ''}<button class="del" data-del="1">删掉这一关</button></div></div>` : ''}</li>`; }).join('');
-  sketch();
+  edge($('presets')); sketch();
 }
 const num = t => { t = String(t).trim().replace(/[，,\s]/g, '').replace(/[。．]/g, '.').replace(/[０-９]/g, c => c.charCodeAt(0)-65296); if (t === '') return null; const v = parseFloat(t); return isFinite(v) ? Math.round(v*(S.unit === 'cm' ? 10 : 1)*10)/10 : null; };
 const gateOf = el => S.gates.find(g => g.id === (el.closest('.gate') || {}).id);
@@ -190,9 +212,9 @@ $('furn').addEventListener('input', ev => { const id = ev.target.id; if (id.star
 $('up').onchange = () => { S.up = $('up').checked; edited(true); };
 $('presets').onclick = ev => { const b = ev.target.closest('button'); if (!b) return; const p = PRESET[+b.dataset.p]; S.shape = p[1]; Object.assign(S.sizes[S.shape], p[2]); S.was[S.shape] = p[2]; S.up = !!p[3]; form(); edited(true); };
 $('shapes').onclick = ev => { const b = ev.target.closest('button'); if (!b) return; S.shape = b.dataset.s; form(); edited(true); };
-$('units').onclick = ev => { const b = ev.target.closest('button'); if (!b) return; S.unit = b.dataset.u; save(); if (cur) { cur.story = cur.r && cur.r.path ? story(cur) : null; } form(); cards(); if (cur) frame(); };
+$('units').onclick = ev => { const b = ev.target.closest('button'); if (!b) return; S.unit = b.dataset.u; save(); form(); cards(); };
 $('gates').addEventListener('input', ev => { const g = gateOf(ev.target), k = ev.target.id.split('-')[1]; if (!g || k === 'on') return; if (k === 'name') { g.name = ev.target.value.trim() || GATE[g.type][0]; if (cur && cur.g === g && cur.r && cur.r.path) cur.story = story(cur); save(); cards(); return; } g.s[k] = num(ev.target.value); S.eg = false; edited(); });
-$('gates').addEventListener('change', ev => { const g = gateOf(ev.target); if (g && ev.target.id.endsWith('-on')) { g.on = ev.target.checked; form(); edited(true); $(g.id+'-on').focus({ preventScroll: true }); } });
+$('gates').addEventListener('change', ev => { const g = gateOf(ev.target); if (g && ev.target.id.endsWith('-on')) { g.on = ev.target.checked; form(); edited(true); const el = $(g.id+'-on'); el.checked = !g.on; getComputedStyle(el.nextElementSibling, '::after').transform; el.checked = g.on; el.focus({ preventScroll: true }); } }); // 整张表重画过，先摆回原位再拨，圆钮才会滑过去
 $('gates').addEventListener('click', ev => { const b = ev.target.closest('button'), g = b && gateOf(b); if (!g) return; if (b.dataset.in) { g.s.in = b.dataset.in; form(); edited(true); } if (b.dataset.way) { g.way = b.dataset.way; form(); edited(true); } if (b.dataset.del) { S.gates = S.gates.filter(x => x !== g); form(); edited(true); } });
 $('adds').onclick = ev => { const b = ev.target.closest('button'); if (!b) return; const t = b.dataset.t, n = GATE[t][0]; const g = gateNew(t, n, t === 'lift' || t === 'stairs' ? t : 'both', true); S.gates.push(g); form(); edited(true); $(g.id).scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth', block: 'center' }); };
 $('reset').onclick = () => { const u = S.unit; S = fresh(); S.unit = u; sel = null; form(); edited(true); };
@@ -224,11 +246,14 @@ function map(g, el) {
 }
 
 // ---------- 复制结果 ----------
-$('copy').onclick = async () => {
+function result() {
   const v = verdict(), z = S.sizes[S.shape], L = [`搬家计算器：${v.h}`, v.p, '', `家具（${SHAPE[S.shape][0]}，${un()}）：`+SHAPE[S.shape][1].map(f => f[1]+' '+show(z[f[0]])).join('，')+(S.pack ? `，每边包装 ${show(S.pack)}` : '')];
   for (const g of S.gates) if (g.on) { const r = res(g), c = r && net(r); L.push(`${g.name}：`+GATE[g.type][1].filter(f => f[0] !== 'in' && used(f, g.s) && g.s[f[0]] != null).map(f => f[1]+' '+show(g.s[f[0]])).join('，')+'。'+(r ? c == null || c < 0 ? why(g) : `每边剩 ${more(c)}。` : '')); }
   if (cur && cur.story && !(net(cur.r) < 0)) { L.push('', '怎么过'+cur.g.name+'：'); cur.story.forEach((x, i) => L.push(`${i+1}. ${x[1]}`)); } L.push('', '按填的尺寸算的，动手前请现场复量。');
-  const t = L.join('\n'); try { await navigator.clipboard.writeText(t); $('copyn').textContent = '已复制'; } catch (e) { const a = $('copyt'); a.hidden = false; a.value = t; a.focus(); a.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (x) {} $('copyn').textContent = ok ? '已复制' : '请长按下面的文字复制'; if (ok) a.hidden = true; }
+  return L.join('\n');
+}
+$('copy').onclick = async () => {
+  const t = result(); try { await navigator.clipboard.writeText(t); $('copyn').textContent = '已复制'; } catch (e) { const a = $('copyt'); a.hidden = false; a.value = t; a.focus(); a.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (x) {} $('copyn').textContent = ok ? '已复制' : '请长按下面的文字复制'; if (ok) a.hidden = true; }
 };
 
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => sketch()); const tint = new MutationObserver(() => sketch()); tint.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
